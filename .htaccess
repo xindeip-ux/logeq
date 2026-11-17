@@ -1,0 +1,27 @@
+# LOGEQ - Server & Directory Security Rules
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Block direct HTTP access to dotfiles (.env, .env.example, .gitignore, .dockerignore, .git)
+    RewriteRule (^|/)\.(?!well-known) - [F,L]
+    # Block direct HTTP access to internal application, log, modal partial, scratch, and archive directories
+    RewriteRule ^(core|includes|logs|scratch|_archive|custodian/modals|\.git)(/|$) - [F,L]
+</IfModule>
+
+# Block direct public download of sensitive/non-web files
+<FilesMatch "(?i)(\.(sql|log|md|docx|py|sh|env|yml|yaml|txt|dockerignore)|^Dockerfile)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>

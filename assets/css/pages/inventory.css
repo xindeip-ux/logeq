@@ -1,0 +1,187 @@
+﻿  .em-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+  .em-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .em-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 260px;
+    flex-wrap: wrap;
+  }
+  .em-search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 10px;
+    background: #ffffff;
+    border: 1px solid #E2E8F0;
+    border-radius: 9px;
+    flex: 1;
+    min-width: 220px;
+    max-width: 340px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .em-search-box:focus-within {
+    border-color: #152B52;
+    box-shadow: 0 0 0 3px rgba(21, 43, 82, 0.08);
+  }
+  .em-search-box input {
+    border: none;
+    outline: none;
+    background: transparent;
+    width: 100%;
+    font-size: 12.5px;
+    color: #080C16;
+  }
+  .em-search-box input::placeholder { color: #94A3B8; }
+  .em-kbd {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10px;
+    font-weight: 600;
+    color: #64748B;
+    background: #F1F5F9;
+    border: 1px solid #E2E8F0;
+    border-radius: 5px;
+    padding: 1px 5px;
+    white-space: nowrap;
+  }
+  .em-cat-select {
+    height: 34px;
+    padding: 0 24px 0 10px;
+    background: #ffffff;
+    border: 1px solid #E2E8F0;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #080C16;
+    cursor: pointer;
+    outline: none;
+    min-width: 165px;
+  }
+  .em-cat-select:focus {
+    border-color: #152B52;
+    box-shadow: 0 0 0 3px rgba(21, 43, 82, 0.08);
+  }
+  .em-btn-reset {
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid #E2E8F0;
+    background: #ffffff;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .em-btn-reset:hover { background: #F8FAFC; color: #080C16; }
+  .em-add-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 8px;
+    background: #080C16;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid #080C16;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .em-add-btn:hover { background: #152B52; border-color: #152B52; }
+
+  .em-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 900px) {
+    .em-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .em-kpi-mini {
+    background: #ffffff;
+    border: 1px solid #E2E8F0;
+    border-radius: 11px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .em-kpi-mini .lbl {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748B;
+  }
+  .em-kpi-mini .sub {
+    font-size: 10.5px;
+    color: #94A3B8;
+    margin-top: 2px;
+  }
+  .em-kpi-mini .val {
+    font-size: 19px;
+    font-weight: 700;
+    color: #080C16;
+    letter-spacing: -0.02em;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .em-table-card {
+    background: #ffffff;
+    border: 1px solid #E2E8F0;
+    border-radius: 13px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(8, 12, 22, 0.03);
+  }
+  .em-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .em-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .em-table th {
+    text-align: left;
+    padding: 10px 14px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748B;
+    background: #F8FAFC;
+    border-bottom: 1px solid #E2E8F0;
+    white-space: nowrap;
+  }
+  .em-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid #F1F5F9;
+    vertical-align: middle;
+    color: #080C16;
+  }
+  .em-table tbody tr:last-child td { border-bottom: none; }
+  .em-table tbody tr:hover { background: #F8FAFC; }
+
+  .em-alert {
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .em-alert-ok { background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46; }
+  .em-alert-err { background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; }

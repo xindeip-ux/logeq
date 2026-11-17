@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#FFFFFF"/>
+  <!-- Top face (Technology Blue #1769D2) -->
+  <path d="M32 7L54 19.7L43 26L32 19.6L21 26L32 32.4L40 27.8L45.5 31L32 38.8L10 26.1L32 7Z" fill="#1769D2"/>
+  <!-- Left face (Deep Navy #122746) -->
+  <path d="M9 22.5L30.5 35V42L16.5 34V39.5L26.5 45.2V51.2L16.5 45.5V51L30.5 59V59.5L9 47V22.5Z" fill="#122746"/>
+  <!-- Right face (Cyan Accent #20B8D0) -->
+  <path d="M55 22.5V47L33.5 59.5V47.5L40 43.8V50L47.5 45.6V31.5L33.5 39.6V33.2L55 22.5Z" fill="#20B8D0"/>
+  <!-- Central Digital Node Hexagon (Cyan #20B8D0 with white stroke halo) -->
+  <polygon points="32,19 43,25.5 43,39.5 32,46 21,39.5 21,25.5" stroke="#FFFFFF" stroke-width="4.5" stroke-linejoin="round" fill="none"/>
+  <polygon points="32,19 43,25.5 43,39.5 32,46 21,39.5 21,25.5" stroke="#20B8D0" stroke-width="2.6" stroke-linejoin="round" fill="none"/>
+  <circle cx="32" cy="19" r="3.8" fill="#20B8D0" stroke="#FFFFFF" stroke-width="1.2"/>
+  <circle cx="21" cy="36.5" r="3.8" fill="#20B8D0" stroke="#FFFFFF" stroke-width="1.2"/>
+  <circle cx="43" cy="39" r="3.8" fill="#20B8D0" stroke="#FFFFFF" stroke-width="1.2"/>
+  <circle cx="32" cy="46" r="3.8" fill="#20B8D0" stroke="#FFFFFF" stroke-width="1.2"/>
+</svg>

@@ -1,0 +1,454 @@
+﻿    /* ========================================================
+       LOGEQ MINIMAL FLOATING SPLIT CARD LOGIN
+       USTP Jasaan Midnight Navy (#060911 / #0F1E36) & Gold (#F5B82E)
+       ======================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body, html {
+      height: 100dvh;
+      min-height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(135deg, rgba(6, 10, 20, 0.78) 0%, rgba(15, 30, 54, 0.74) 50%, rgba(8, 12, 22, 0.84) 100%),
+                  url('../../img/ustp-campus-bg.jpg') center center / cover no-repeat fixed;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 12px;
+    }
+
+    /* Floating Split-Card Container */
+    .auth-split-wrapper {
+      display: flex;
+      width: 100%;
+      max-width: 840px;
+      min-height: 465px;
+      background: #ffffff;
+      border-radius: 22px;
+      box-shadow: 0 28px 65px -10px rgba(0, 0, 0, 0.72), 
+                  0 0 0 1px rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+      position: relative;
+      animation: cardAppear 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes cardAppear {
+      from { opacity: 0; transform: translateY(14px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* LEFT SIDE: Minimal Form */
+    .auth-left-pane {
+      flex: 1;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 34px 38px;
+      min-width: 320px;
+      z-index: 10;
+    }
+
+    .auth-form-container {
+      width: 100%;
+      max-width: 340px;
+      margin: 0 auto;
+    }
+
+    .auth-header {
+      margin-bottom: 20px;
+    }
+    .auth-eyebrow {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #D97706;
+      margin-bottom: 4px;
+    }
+    .auth-title {
+      font-size: 27px;
+      font-weight: 800;
+      color: #080C16;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+    .auth-subtitle {
+      font-size: 13.5px;
+      color: #64748b;
+      font-weight: 500;
+    }
+
+    /* Modern Floating Input Card */
+    .input-card {
+      background: #ffffff;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 15px;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .input-card:focus-within {
+      border-color: #F5B82E;
+      box-shadow: 0 0 0 3px rgba(245, 184, 46, 0.22);
+    }
+    .input-card.error {
+      border-color: #ef4444;
+      background: #fef2f2;
+    }
+    .input-card .icon-box {
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: color 0.2s ease;
+    }
+    .input-card:focus-within .icon-box {
+      color: #D97706;
+    }
+    .input-card .field-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .input-card label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #64748b;
+      margin-bottom: 2px;
+    }
+    .input-card input {
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 14.5px;
+      font-weight: 600;
+      color: #080C16;
+      width: 100%;
+      font-family: inherit;
+    }
+    .input-card input::placeholder {
+      color: #94a3b8;
+      font-weight: 400;
+    }
+
+    .password-toggle-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      padding: 4px;
+      transition: color 0.15s ease;
+    }
+    .password-toggle-btn:hover {
+      color: #080C16;
+    }
+
+    /* Remember Me Row */
+    .remember-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: -2px 0 14px 2px;
+    }
+    .remember-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #475569;
+      cursor: pointer;
+      user-select: none;
+    }
+    .remember-label input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #152B52;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+
+    /* Primary Academic Gold CTA Button */
+    .btn-continue {
+      width: 100%;
+      height: 48px;
+      background: #F5B82E;
+      color: #080C16;
+      border: none;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 4px 16px rgba(245, 184, 46, 0.35);
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      margin-top: 6px;
+    }
+    .btn-continue:hover {
+      background: #EAA816;
+      box-shadow: 0 6px 22px rgba(245, 184, 46, 0.45);
+      transform: translateY(-1.5px);
+    }
+    .btn-continue:active {
+      transform: translateY(0);
+      box-shadow: 0 2px 8px rgba(245, 184, 46, 0.3);
+    }
+
+    /* Error Alert */
+    .alert-error-chip {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* RIGHT SIDE: BRAND STAGE (EMBLEM, TAGLINE & HELP FOOTER) */
+    .auth-right-pane {
+      flex: 1.1;
+      background: linear-gradient(155deg, rgba(8, 12, 22, 0.94) 0%, rgba(15, 30, 54, 0.92) 55%, rgba(21, 43, 82, 0.92) 100%);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 36px 32px 24px;
+      overflow: hidden;
+      border-left: 1px solid rgba(245, 184, 46, 0.14);
+    }
+
+    .auth-right-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      z-index: 2;
+      text-align: center;
+    }
+
+    /* Direct Floating Logo Emblem (Native transparent background) */
+    .logo-hero-emblem {
+      width: 150px;
+      height: 150px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 2;
+      margin-bottom: 10px;
+      filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.5));
+    }
+    .logo-hero-emblem img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .brand-block-right {
+      text-align: center;
+      position: relative;
+      z-index: 2;
+      max-width: 310px;
+    }
+    .brand-title-right {
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    }
+    .brand-title-right .title-log {
+      color: #FFFFFF;
+      letter-spacing: 0.03em;
+    }
+    .brand-title-right .title-eq {
+      color: #F5B82E;
+      letter-spacing: 0.03em;
+    }
+    .brand-tagline-right {
+      margin-top: 8px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: rgba(226, 232, 240, 0.85);
+      font-weight: 500;
+      letter-spacing: 0.01em;
+    }
+    .brand-help-right {
+      position: relative;
+      z-index: 2;
+      margin-top: 18px;
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(245, 184, 46, 0.24);
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .brand-help-right strong {
+      color: #F5B82E;
+      font-weight: 700;
+    }
+
+    .auth-page-footer {
+      text-align: center;
+      font-size: 12px;
+      color: rgba(148, 163, 184, 0.85);
+      font-weight: 500;
+      letter-spacing: 0.01em;
+    }
+
+    @keyframes floatSmooth {
+      0% { transform: translateY(0px) scale(1) rotate(0deg); }
+      100% { transform: translateY(-7px) scale(1.02) rotate(0.8deg); }
+    }
+
+    /* Page-Open Loading Splash Animation */
+    .login-splash-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.42s ease, transform 0.42s ease;
+    }
+    .login-splash-overlay.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(1.02);
+      pointer-events: none;
+    }
+    .login-splash-ring-wrap {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .login-splash-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2.5px solid #E2E8F0;
+      border-top-color: #0F1E36;
+      border-right-color: #F5B82E;
+      animation: loginSplashSpin 0.9s linear infinite;
+    }
+    .login-splash-emblem {
+      width: 56px;
+      height: 56px;
+      object-fit: contain;
+      animation: loginSplashPulse 1.4s ease-in-out infinite alternate;
+    }
+    .login-splash-brand {
+      text-align: center;
+    }
+    .login-splash-title {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #0F1E36;
+    }
+    .login-splash-title span {
+      color: #D97706;
+    }
+    .login-splash-sub {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #64748B;
+      margin-top: 3px;
+    }
+    .login-splash-bar {
+      width: 140px;
+      height: 3px;
+      border-radius: 999px;
+      background: #E2E8F0;
+      overflow: hidden;
+    }
+    .login-splash-bar-fill {
+      width: 45%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #D97706 0%, #F5B82E 100%);
+      animation: loginSplashSlide 0.9s ease-in-out infinite alternate;
+    }
+    @keyframes loginSplashSpin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes loginSplashPulse {
+      from { transform: scale(0.95); opacity: 0.9; }
+      to { transform: scale(1.03); opacity: 1; }
+    }
+    @keyframes loginSplashSlide {
+      from { transform: translateX(-25%); }
+      to { transform: translateX(150%); }
+    }
+
+    /* Responsive Mobile Breakpoint */
+    @media (max-width: 768px) {
+      body, html {
+        height: auto;
+        min-height: 100dvh;
+        overflow-y: auto;
+      }
+      .auth-split-wrapper {
+        flex-direction: column-reverse;
+        max-width: 420px;
+      }
+      .auth-left-pane {
+        padding: 34px 24px;
+      }
+      .auth-right-pane {
+        padding: 30px 24px 22px;
+        min-height: 250px;
+      }
+      .logo-hero-emblem {
+        width: 120px;
+        height: 120px;
+        margin-bottom: 8px;
+      }
+      .brand-title-right {
+        font-size: 28px;
+      }
+    }
