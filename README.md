@@ -1,30 +1,60 @@
-# EQUORA – Campus Equipment Management System
+# LOGEQ – Web-Based ICT Equipment Borrowing and Accountability Management System
 
 **USTP Jasaan Campus**  
 *“Every Device. Accounted For.”*
 
-**EQUORA** (formerly CEMS) is an institutional, multi-role web platform designed for the Property & Supply Management Unit of USTP Jasaan Campus. It streamlines end-to-end campus equipment inventory tracking, student and faculty borrowing requests, faculty endorsements, walk-in/temporary borrowing (keys and remotes), overdue monitoring, automated alarm notifications, penalty & incident accountability, and consolidated reporting.
+**LOGEQ** is a multi-role web platform developed for the Information and Communications Technology (ICT) Office of the **University of Science and Technology of Southern Philippines – Jasaan Campus**. It replaces manual paper logbooks by streamlining end-to-end ICT equipment inventory monitoring, online and walk-in borrowing workflows, mandatory terms of accountability, two-tier approval routing with faculty endorsements, serial number release/return inspections, automated overdue reminders, non-monetary sanction tracking, and consolidated reporting.
 
 ---
 
-## Brand Identity & Design System
+## Brand Identity & Editorial Design System
 
-The platform follows the official **EQUORA** design system:
-- **Primary / Trust**: Deep Navy (`#122746`) for structure, sidebar, and headers
-- **Technology Blue**: `#1769D2` for active navigation, primary action buttons, and focal elements
-- **Cyan Accent**: `#20B8D0` for digital highlights, badges, and brand emblems
-- **Clean White**: `#FFFFFF` for readability and content cards
-- **Collapsible Sidebar**: Desktop rail toggle (persisted via `localStorage`) and responsive off-canvas mobile drawer
-- **Favicon & Logo**: Custom SVG digital node emblem with official wordmark
+- **USTP Midnight Navy**: `#080C16` and `#152B52` for sidebar chrome, primary actions, and structured typography
+- **Academic Gold**: `#F5B82E` for subtle editorial highlights, modal top accents, and official identity markers
+- **Minimal Editorial Surface**: `#FFFFFF` cards and `#F8FAFC` / `#E2E8F0` neutral borders for clean high-contrast readability
+- **Typography**: `Plus Jakarta Sans` for interface text and `JetBrains Mono` for transaction codes, IDs, and serial numbers
+- **Unified Dialog System**: Minimal editorial modal styling (`.logeq-modal-*`) across all role workflows
+- **Collapsible Sidebar & Page Feedback**: Desktop rail toggle persisted via `localStorage`, mobile drawer navigation, toast notifications, and top progress feedback
 
 ---
 
-## Tech Stack
+## Tech Stack & Modular Architecture
 
-- **Backend**: Plain PHP (PHP 7.2+ compatible, zero external frameworks, lightweight and fast)
-- **Database**: MariaDB / MySQL (PDO with parameterized prepared statements & composite indexes)
-- **Frontend**: HTML5, CSS3 (CSS Variables, Flexbox/Grid, zero external UI libraries), Vanilla JavaScript
-- **Environment**: XAMPP (Apache + MariaDB / MySQL)
+- **Backend**: Modular Plain PHP (PDO with parameterized prepared statements, ACID transactions, and service layer separation)
+- **Database**: MariaDB / MySQL (`cems_ustp` schema with foreign keys and composite performance indexes)
+- **Frontend**: HTML5, external page CSS (`assets/css/pages/`), and Vanilla JavaScript (`assets/js/pages/`)
+- **Environment**: XAMPP (Apache + MariaDB / MySQL) with `.env` configuration separation
+
+### Directory Structure
+
+```text
+logeq/
+├── admin/                  # Admin dashboard, master catalog, user management, reports, settings
+├── assets/
+│   ├── css/                # Global style.css + assets/css/pages/*.css
+│   ├── img/                # Official logos, favicon, and campus login background
+│   └── js/pages/           # Extracted page-specific client scripts
+├── auth/                   # Sign-in portal and session termination (login.php, logout.php)
+├── common/                 # Shared history log, notification center, and user profile
+├── core/                   # Environment-aware config.php and database.sql schema dump
+├── custodian/              # Custodian dashboard, counter borrowing, inventory, overdue & penalties
+│   └── modals/             # Extracted modal dialog partials (protected by .htaccess)
+├── faculty/                # Faculty borrowing pages and student request endorsement queue
+├── includes/
+│   ├── phpmailer/          # Standalone PHPMailer SMTP library
+│   ├── services/           # Business logic layer (custodian_service, reports_service, profile_service)
+│   ├── footer.php          # Global progress bar, toast system, and UI scripts
+│   ├── functions.php       # RBAC guards, CSRF helpers, code generators, notifications, settings
+│   ├── header.php          # Editorial sidebar, topbar notifications, logout modal, loader
+│   └── mailer.php          # Branded LOGEQ HTML email dispatchers with offline log fallback
+├── logs/                   # Mail dispatch audit log (logs/mail.log, HTTP-blocked via .htaccess)
+├── student/                # Borrower dashboard, equipment catalog, request tracker, borrow form
+├── uploads/                # Equipment photos and user avatars (script execution blocked via .htaccess)
+├── .env.example            # Safe environment configuration template
+├── .gitignore              # Excludes .env, logs, and local scratch files from Git
+├── .htaccess               # Apache directory, dotfile, internal folder, and header hardening
+└── index.php               # Role-based entrypoint router
+```
 
 ---
 
@@ -32,153 +62,101 @@ The platform follows the official **EQUORA** design system:
 
 1. **Place Project in Web Root**:
    - Clone or copy this repository into your XAMPP web root:  
-     `C:\xampp\htdocs\cems-php-ui`
-   - *Routing Note*: The application routes via `BASE_URL` defined in `core/config.php` (`define('BASE_URL', '/cems-php-ui/');`).
+     `C:\xampp\htdocs\logeq`
+   - *Routing Note*: `core/config.php` automatically detects `BASE_URL` from the server `DOCUMENT_ROOT` (resolving to `/logeq/` under XAMPP or `/` at a root domain).
 
-2. **Start Services**:
-   - Open **XAMPP Control Panel**.
-   - Start both **Apache** and **MySQL**.
+2. **Configure Environment Credentials (`.env`)**:
+   - Copy `.env.example` to `.env` in the project root.
+   - Update database and SMTP settings inside `.env` (`DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`).
+   - `.env` is excluded by `.gitignore` and blocked from HTTP access by `.htaccess`.
 
-3. **Database Configuration**:
-   - Open phpMyAdmin (`http://localhost/phpmyadmin`) or MySQL CLI.
-   - Ensure the database `cems_ustp` is created with collation `utf8mb4_unicode_ci`.
-   - **For Fresh Installation**: Simply import `core/database.sql` (contains the complete, up-to-date schema, seed users, equipment, and composite performance indexes).
-   - **For Existing Databases**: Apply the sequential migrations from `core/migrations/`:
-     * `001_accountability.sql`: Adds accountability columns and strict foreign key relationships.
-     * `002_notifications_and_equipment_flag.sql`: Adds `is_active` soft-retirement flag and user notifications.
-     * `003_temporary_borrowing.sql`: Adds `borrow_type` (`standard`/`temporary`) and `room_destination`.
-     * `004_penalty_enhancements_and_indexes.sql`: Adds penalty incident tracking columns and composite performance indexes.
-   - Verify connection settings in `core/config.php` (default: host `localhost`, user `root`, password ``, database `cems_ustp`).
+3. **Start XAMPP Services**:
+   - Open **XAMPP Control Panel** and start **Apache** and **MySQL**.
 
-4. **Launch Application**:
-   - Open your browser and navigate to:  
-     **`http://localhost/cems-php-ui/auth/login.php`**  
-     *(Visiting `http://localhost/cems-php-ui/` automatically routes authenticated users to their role dashboard or guests to sign-in)*.
+4. **Database Import**:
+   - Open phpMyAdmin (`http://localhost/phpmyadmin`).
+   - Create a database named `cems_ustp` (`utf8mb4_unicode_ci`).
+   - Import `core/database.sql` to create all 7 tables (`borrowing_requests`, `damage_loss_records`, `equipment`, `inventory_logs`, `notifications`, `system_settings`, `users`) and seed data.
+
+5. **Launch Application**:
+   - Navigate to **`http://localhost/logeq/`** (or **`http://localhost/logeq/auth/login.php`**).
 
 ---
 
-## Core System Features & Implemented Capabilities
+## Core System Features
 
-### 1. Equipment Inventory & Availability Status
-- **"Not Available" Status**: All out-of-stock or fully reserved items clearly display `"Not Available"` (completely replacing legacy "Out of Stock" labels).
-- **Categorization & Grouping**: Items categorized under *Audio/Visual, Computer Peripherals, Laboratory & Instrument, Facility and Keys, Cables and Power*.
-- **Item-Specific Borrowing Restrictions & Return Rules**: Each equipment card and modal explicitly displays whether faculty endorsement is required, the release condition, required return condition, and overdue fine tier.
+### 1. Equipment Inventory & Availability Monitoring
+- Real-time stock availability tracking (`Available`, `Unavailable`, `Under Maintenance`) across categories.
+- Master equipment registration managed by the System Administrator, with Custodian floor stock and condition updates.
+- Equipment cards clearly surface borrowing restrictions (standard vs. Faculty Approval Required for Students).
 
-### 2. Multi-Role Borrowing Workflows
-- **Student Borrowing**: Multi-step wizard modal with mandatory USTP Accountability Agreement check, purpose selection, quantity validation against available stock, future return schedule, and room destination.
-- **Faculty Endorsement**: Restricted equipment automatically routes to the chosen faculty instructor for review prior to Custodian issuance.
-- **Walk-in / Temporary Issuance**: Quick checkout modal for facility keys (*yabi*), remotes, and cables with direct release and 1-click return.
-- **Student Location Tracking**: Every transaction captures the exact room/facility where equipment is utilized (`room_destination`).
-- **Student Contact Details**: Borrower phone (`tel:`) and email (`mailto:`) are surfaced directly in Custodian and Overdue management views.
+### 2. One-to-One Borrowing & Two-Tier Approval Routing
+- **Single-Unit Per Transaction**: Each request tracks one equipment type/unit per transaction code (`TXN-YYYYMMDD-XXXX`) to maintain strict serial assignment and condition accountability.
+- **Faculty Endorsement**: Restricted equipment requested by students routes through faculty approval before reaching the ICT Custodian.
+- **Quick Walk-in Borrow**: Direct counter checkout (`TMP-YYYYMMDD-XXXX`) for rapid classroom/laboratory issuance.
+- **Release & Return Inspection**: Serial number assignment at release and pre-/post-use condition assessment (`Good`, `Minor Damage`, `Major Damage`, `Lost`) upon return.
 
-### 3. Overdue Alarm System & Tiered Penalties
-- **Cron-Free Dual Notification**: Periodic header syncs automatically evaluate return schedules and dispatch in-app notifications to **BOTH borrower and Custodian/Lab Technician**:
-  - *Due Soon Alarm*: Sent when return deadline is approaching (within 24 hours).
-  - *Overdue Alarm*: Sent when the return deadline has been exceeded, indicating the item, borrower, and calculated consequences.
-- **Tiered Consequences & Fines**: Auto-calculated based on overdue duration and item category/value:
-  - *High-Value Lab & AV Equipment*: ₱25/hr (₱150/day)
-  - *Facility Keys & Walk-in Items*: ₱20/hr (₱100/day)
-  - *Standard Equipment*: ₱10/hr (₱50/day)
-- **Penalty Management**: Custodians can log incident records (`damage_loss_records`) for overdue, damages, or missing items with status tracking (`Pending Assessment`, `Assessed`, `Settled / Cleared`).
+### 3. Overdue Tracking & Accountability Sanctions
+- Automatic overdue status synchronization (`expected_return_date < NOW()`).
+- In-app notifications and optional SMTP email alerts for due-soon and overdue items.
+- Non-monetary institutional sanction logging in `damage_loss_records` (`Warning / First Offense Notice`, `Temporary Borrowing Suspension`, `Clearance Hold`, `Property Office Assessment`), tracking status through `Pending Assessment`, `Assessed`, and `Settled`. Financial computations remain governed outside the system under university policy.
 
-### 4. Utilization & Analytics Engine
-- **Admin Dashboard Intelligence (`admin/dashboard.php`)**:
-  - **Asset Utilization Rate**: Live KPI measuring active deployed physical units against total inventory.
-  - **High-Demand Equipment Leaderboard**: Ranked Top 5 most borrowed equipment items with checkout volume, active in-use count, and visual demand bars.
-  - **Peak Circulation Days (Circulation Load Mon–Fri)**: Day-of-the-week distribution identifying laboratory load spikes.
-  - **Borrower Group Distribution**: Ratio of student circulations vs faculty endorsements vs walk-in checkouts.
-- **Custodian Dashboard Operations (`custodian/dashboard.php`)**:
-  - **High-Demand Circulation Feed**: Top 4 items currently in circulation with real-time in-use vs available storage indicators.
-  - **Daily Velocity & Turnaround**: Real-time counter of today's incoming requests and returns checked-in.
-  - **Live Utilization Gauge**: Visual meter reflecting active equipment deployment across laboratory rooms.
-
-### 5. Consolidated Reporting & Audit Trails
-- Accessible by Custodian and Admin at `admin/reports.php`.
-- Single-row filter toolbar with **"All (Consolidated Report)"** module, date range filtering, and **Transaction Status filtering** (`Borrowed`, `Returned`, `Overdue`, `Pending`, `Approved`, `Rejected`, `Cancelled`).
-- Includes client-side pagination, real-time search, **CSV Export**, and clean **Print Report view**.
-
-### 6. Institutional Email Gateway (PHPMailer SMTP)
-- **Standalone Architecture**: Pure PHP standalone implementation located in `includes/phpmailer/` without Composer dependency overhead.
-- **Branded HTML Email Templates**: Official EQUORA responsive design with Deep Navy (`#122746`) and Cyan Accent (`#20B8D0`), institutional disclaimer, and direct action deep-links.
-- **Event-Driven Automated Dispatches**:
-  - *Request Submission*: Emails Faculty instructor when student submits restricted lab equipment, and acknowledges borrower.
-  - *Approval & Claim Slip*: Sends student notification with claim details when Custodian approves loan.
-  - *Equipment Release Receipt*: Automatically delivers digital loan ticket with serial allocation and return deadline.
-  - *Return Clearance*: Issues formal check-in confirmation and condition logged upon return.
-  - *Approaching Deadline & Overdue Alarms*: Dispatches urgent email alerts to both borrower and technician.
-- **Fail-Safe Offline Simulation Mode**:
-  - Controlled by `MAIL_ENABLED` in `core/config.php`.
-  - When running locally without SMTP credentials or during offline capstone defense, the system safely records transactions in `logs/mail.log` without UI freezing or throwing exceptions.
+### 4. Consolidated Reporting & Audit Logs
+- Filterable reports (`admin/reports.php`) covering Borrowing Transactions, Equipment Inventory, Overdue Equipment, Utilization, Damage/Loss Incidents, and User Borrowing Audit.
+- Includes print-ready institutional USTP report layout and UTF-8 CSV export.
 
 ---
 
-## Backend Architecture & Security Safeguards
+## Security Safeguards
 
-1. **SQL Injection Defense**: 100% of dynamic queries use PDO parameterized prepared statements (`$stmt->prepare()` with `?` or named parameters).
-2. **Password Hashing**: Cryptographically secure Bcrypt hashing via `password_hash()` and `password_verify()`.
-3. **Database Performance Composite Indexes**:
-   - `idx_br_status_due` on `borrowing_requests(status, expected_return_date)`
-   - `idx_notif_user_unread` on `notifications(user_id, is_read)`
-   - `idx_eq_active_status` on `equipment(is_active, status)`
-   - `idx_dlr_status` on `damage_loss_records(penalty_status)`
-4. **Negative Stock & Concurrency Guard**: Atomic quantity decrements enforce `WHERE available_quantity >= ?` inside ACID transactions, preventing race conditions.
-5. **CSRF Protection**: Token generator (`getCsrfToken()`), input field helper (`csrfField()`), and validator (`verifyCsrfToken()`) with constant-time `hash_equals()`.
-6. **File Upload Hardening**: Equipment photo uploads in `admin/equipment_admin.php` enforce a 3MB limit, MIME verification via `getimagesize()`, extension whitelisting, and sanitized filenames.
-7. **Session Hardening**: 30-minute idle expiration (`SESSION_TIMEOUT = 1800`), `session.cookie_httponly = 1`, `session.use_strict_mode = 1`, and `session_regenerate_id(true)` upon authentication.
-8. **Soft Deactivation**: Equipment (`is_active = 0`) and user accounts (`status = 'deactivated'`) support soft deactivation to preserve historical records.
-9. **SMTP Non-Blocking Resilience**: Email triggers are encapsulated within non-blocking try-catch blocks with 6-second connection timeouts, preventing internet dropouts from halting user actions.
+1. **Environment Separation**: Database and SMTP credentials live in `.env` (outside source code) with zero hardcoded secrets in `core/config.php`.
+2. **SQL Injection Defense**: Parameterized PDO prepared statements (`ATTR_EMULATE_PREPARES => false`).
+3. **Authentication & Session Hardening**: Bcrypt password hashing (`password_verify()`), `session_regenerate_id(true)` on sign-in, `session.cookie_httponly = 1`, `session.use_strict_mode = 1`, and 30-minute idle timeout (`SESSION_TIMEOUT = 1800`).
+4. **Role-Based Access Control (RBAC)**: Strict `requireLogin()` and `requireRole()` checks on every protected route.
+5. **Apache Hardening (`.htaccess` & `uploads/.htaccess`)**: Disables directory browsing (`Options -Indexes`), blocks dotfiles (`.env`, `.git`) and internal folders (`core/`, `includes/`, `logs/`, `custodian/modals/`), prevents public download of `.sql`/`.log` files, blocks script execution in `uploads/`, and sets security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
+6. **File Upload & Concurrency Safety**: Image MIME validation (`getimagesize()`) and atomic stock decrements (`WHERE available_quantity >= ?`) inside database transactions.
 
 ---
 
-## Application Route Mapping
+## Application Routes
 
-| Folder | Page | Access Guard | Purpose |
+| Folder | Page | Allowed Roles | Purpose |
 |---|---|---|---|
-| **Root** | `index.php` | Public | Entrypoint router: redirects authenticated users to their dashboard or guests to login |
-| **`auth/`** | `login.php` | Public | EQUORA sign-in portal with session regeneration and timeout detection |
-| **`auth/`** | `logout.php` | Public | Destroys session, purges cookies, and redirects to login |
-| **`student/`** | `dashboard.php` | `student`, `faculty` | Borrower summary, overdue alert banner, categories, and recent requests |
-| **`student/`** | `equipment.php` | `student`, `faculty` | Equipment catalog with search, category filters, item policy rules, and 4-step wizard modal |
-| **`student/`** | `requests.php` | `student`, `faculty` | Personal transaction tracker with claim slip generator and status history |
-| **`student/`** | `borrow_request.php` | `student`, `faculty` | Standalone borrow form with required instructor selector |
-| **`faculty/`** | `faculty_approval.php`| `faculty` | Endorsement queue for approving or rejecting restricted student requests |
-| **`custodian/`**| `dashboard.php` | `custodian` | Operational overview: overdue alarm banner, pending queue, and stock watchlist |
-| **`custodian/`**| `borrowing_management.php` | `custodian` | Borrowing desk, walk-in quick issuance, serial allocation, and return inspection |
-| **`custodian/`**| `inventory.php` | `custodian` | Floor stock level adjustment, condition logging, and maintenance tracking |
-| **`custodian/`**| `overdue.php` | `custodian`, `admin` | Overdue monitoring queue, contact shortcuts, automated consequence calculations, and penalty management |
-| **`admin/`** | `dashboard.php` | `admin` | System-wide utilization metrics and equipment statistics |
-| **`admin/`** | `users.php` | `admin` | User management, role provisioning, and account deactivation |
-| **`admin/`** | `equipment_admin.php` | `admin` | Equipment inventory catalog, photo upload, and retirement toggle |
-| **`admin/`** | `reports.php` | `admin`, `custodian` | Consolidated reports with status filters, search, CSV export, and print view |
-| **`admin/`** | `settings.php` | `admin` | Campus system parameters and policy configurations |
-| **`common/`** | `history.php` | Authenticated | Completed and returned transaction logs |
-| **`common/`** | `notifications.php` | Authenticated | In-app notification center with read/unread filtering and mark-as-read actions |
-| **`common/`** | `profile.php` | Authenticated | Account profile and credentials overview |
+| **Root** | `index.php` | Public | Routes signed-in users to their role dashboard or guests to login |
+| **`auth/`** | `login.php` | Public | LOGEQ sign-in portal with session regeneration |
+| **`auth/`** | `logout.php` | Public | Destroys session, clears cookies, redirects to login |
+| **`student/`** | `dashboard.php` | `student`, `faculty` | Borrower summary, overdue alert banner, and recent requests |
+| **`student/`** | `equipment.php` | `student`, `faculty` | Searchable ICT equipment catalog and borrow request modal |
+| **`student/`** | `requests.php` | `student`, `faculty` | Personal transaction tracker and printable Borrowing Slip |
+| **`student/`** | `borrow_request.php` | `student`, `faculty` | Standalone borrow request submission form |
+| **`faculty/`** | `faculty_approval.php` | `faculty` | Endorsement queue for student requests on restricted items |
+| **`custodian/`** | `dashboard.php` | `custodian` | Daily circulation overview, overdue watchlist, and queue counts |
+| **`custodian/`** | `borrowing_management.php` | `custodian` | Request approval, walk-in checkout, serial release, and return check-in |
+| **`custodian/`** | `inventory.php` | `custodian` | Floor stock updates and equipment condition tracking |
+| **`custodian/`** | `overdue.php` | `custodian`, `admin` | Overdue queue, return reminders, and penalty/sanction management |
+| **`admin/`** | `dashboard.php` | `admin` | System-wide asset utilization analytics and summary KPIs |
+| **`admin/`** | `users.php` | `admin` | User provisioning, role assignment, and account status management |
+| **`admin/`** | `equipment_admin.php` | `admin` | Master equipment catalog, image upload, and retirement toggle |
+| **`admin/`** | `reports.php` | `admin`, `custodian` | Filtered reports, CSV export, and printable USTP report sheets |
+| **`admin/`** | `settings.php` | `admin` | Campus, office unit, borrowing duration, and sanction policy settings |
+| **`common/`** | `history.php` | Authenticated | Full borrowing transaction history log |
+| **`common/`** | `notifications.php` | Authenticated | In-app notification center and AJAX mark-as-read handler |
+| **`common/`** | `profile.php` | Authenticated | Account details, profile photo upload, and password update |
 
 ---
 
-## Seed & Test Accounts
+## Seed Accounts
 
-> **Development Notice**: The default password for all seed and test accounts is **`password`**.
+> **Note**: Verify or change default seed passwords before production deployment.
 
-### System Seed Accounts
-| Role | School ID | Name | Email | Password |
-|---|---|---|---|---|
-| **Admin** | `ADM-001` | Engr. Mark Valderrama | `mark.valderrama@ustp.edu.ph` | `password` |
-| **Custodian** | `CUST-001` | Roberto Tan | `roberto.tan@ustp.edu.ph` | `password` |
-| **Faculty** | `FAC-10024` | Engr. Roberto Gomez | `roberto.gomez@ustp.edu.ph` | `password` |
-
-### Dedicated Test Accounts
-| Role | School ID | Name | Email | Password |
-|---|---|---|---|---|
-| **Admin** | `TEST-ADM-01` | Test Administrator | `test.admin@ustp.edu.ph` | `password` |
-| **Custodian** | `TEST-CUST-01` | Test Custodian | `test.custodian@ustp.edu.ph` | `password` |
-| **Faculty** | `TEST-FAC-01` | Test Faculty Instructor | `test.faculty@ustp.edu.ph` | `password` |
-| **Student** | `TEST-STU-01` | Test Student One | `test.student1@ustp.edu.ph` | `password` |
-| **Student** | `TEST-STU-02` | Test Student Two | `test.student2@ustp.edu.ph` | `password` |
+| Role | School ID | Name | Email |
+|---|---|---|---|
+| **Admin** | `ADM-001` | Engr. Mark Valderrama | `mark.valderrama@ustp.edu.ph` |
+| **Custodian** | `CUST-001` | Roberto Tan | `roberto.tan@ustp.edu.ph` |
+| **Faculty** | `FAC-10024` | Engr. Roberto Gomez | `roberto.gomez@ustp.edu.ph` |
 
 ---
 
-## License & Academic Disclaimer
+## Academic Notice
 
-This project is developed for academic evaluation, capstone presentation, and property management at **USTP Jasaan Campus**. All rights reserved.
+Developed as a capstone project for the **ICT Office – University of Science and Technology of Southern Philippines (USTP) Jasaan Campus**.
