@@ -139,6 +139,7 @@ function handleProfilePost(?PDO $pdo, int $uid, array $sessionUser): string {
     if (!$pdo || $uid <= 0 || $_SERVER['REQUEST_METHOD'] !== 'POST') {
         return '';
     }
+    requireCsrfToken();
 
     ensureUserProfileSchema($pdo);
     $action = $_POST['action'] ?? '';

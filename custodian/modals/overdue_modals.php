@@ -89,6 +89,7 @@
     <div style="background:#f8fafc; border-top:1px solid #e2e8f0; padding:12px 18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; flex-shrink:0;">
       <div style="display:flex; align-items:center; gap:6px;">
         <form method="post" id="odmReminderForm" data-no-loading onsubmit="return sendReminderAjax(event, this)" style="display:inline; margin:0;">
+          <?= csrfField() ?>
           <input type="hidden" name="action" value="send_reminder">
           <input type="hidden" name="ajax" value="1">
           <input type="hidden" name="request_id" id="odmReminderReqId" value="">
@@ -239,6 +240,7 @@
     </div>
 
     <form method="post" class="no-visible-scrollbar" style="padding:16px 18px; overflow-y:auto; flex:1 1 auto;">
+      <?= csrfField() ?>
       <input type="hidden" name="action" value="add_penalty">
 
       <div class="form-group" style="margin-bottom:12px;">
@@ -326,6 +328,7 @@
     </div>
 
     <form method="post" class="no-visible-scrollbar" style="padding:16px 18px; overflow-y:auto; flex:1 1 auto;">
+      <?= csrfField() ?>
       <input type="hidden" name="action" value="update_penalty">
       <input type="hidden" name="record_id" id="mpRecordId" value="">
 
@@ -422,6 +425,7 @@
     </div>
 
     <form id="quickOverdueReturnForm" method="post" action="overdue.php?view=overdue" data-no-loading onsubmit="return submitOverdueReturnAjax(event, this)" class="no-visible-scrollbar" style="padding:16px 18px; overflow-y:auto; flex:1 1 auto;">
+      <?= csrfField() ?>
       <input type="hidden" name="action" value="process_return">
       <input type="hidden" name="ajax" value="1">
       <input type="hidden" name="request_id" id="qorRequestId" value="">

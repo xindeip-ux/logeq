@@ -13,6 +13,7 @@ $success = '';
 
 // Handle Add User Form Submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    requireCsrfToken();
     $action = $_POST['action'];
     $school_id = trim($_POST['school_id'] ?? '');
     $name = trim($_POST['name'] ?? '');
@@ -151,7 +152,8 @@ if ($pdo) {
                 'year_level' => $y,
                 'section' => $s,
                 'status' => $row['status'],
-                'phone' => $row['phone'] ?? 'N/A'
+                'phone' => $row['phone'] ?? 'N/A',
+                'profile_photo' => $row['profile_photo'] ?? ''
             ];
         }
     } catch (PDOException $e) {
@@ -261,7 +263,16 @@ foreach ($users as $usrRow) {
               <tr class="user-row" data-role="<?= e($roleKey) ?>" data-search="<?= htmlspecialchars($userSearchText, ENT_QUOTES, 'UTF-8') ?>" onclick='openEditUserModal(<?= htmlspecialchars(json_encode($u), ENT_QUOTES, 'UTF-8') ?>)'>
                 <td>
                   <div class="um-user-cell">
-                    <span class="um-avatar"><?= strtoupper(substr($u['name'], 0, 1)) ?></span>
+                    <?php
+                      $uPhotoRel = trim((string)($u['profile_photo'] ?? ''));
+                      $uHasPhoto = ($uPhotoRel !== '' && is_file(__DIR__ . '/../' . $uPhotoRel));
+                      $uPhotoUrl = $uHasPhoto ? (BASE_URL . $uPhotoRel . '?v=' . @filemtime(__DIR__ . '/../' . $uPhotoRel)) : '';
+                    ?>
+                    <?php if ($uHasPhoto): ?>
+                      <span class="um-avatar" style="overflow:hidden;padding:0;"><img src="<?= e($uPhotoUrl) ?>" alt="<?= e($u['name']) ?>" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;"></span>
+                    <?php else: ?>
+                      <span class="um-avatar"><?= strtoupper(substr($u['name'], 0, 1)) ?></span>
+                    <?php endif; ?>
                     <div class="um-user-meta">
                       <div class="um-user-name" title="<?= e($u['name']) ?>"><?= e($u['name']) ?></div>
                       <div class="um-user-email" title="<?= e($u['email']) ?>"><?= e($u['email']) ?></div>
@@ -280,6 +291,7 @@ foreach ($users as $usrRow) {
                 <?php $isAct = ($u['status'] === 'active'); $isSelf = ((int)$user['id'] === (int)$u['id']); ?>
                 <td onclick="event.stopPropagation();">
                   <form method="post" action="users.php" class="um-status-wrap" style="margin:0;">
+                    <?= csrfField() ?>
                     <input type="hidden" name="action" value="toggle_status">
                     <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
                     <input type="hidden" name="new_status" value="<?= $isAct ? 'deactivated' : 'active' ?>">
@@ -329,6 +341,7 @@ foreach ($users as $usrRow) {
         </div>
         
         <form method="post" action="users.php">
+          <?= csrfField() ?>
           <input type="hidden" name="action" value="edit_user">
           <input type="hidden" id="edit_user_id" name="user_id" value="">
           
@@ -417,6 +430,7 @@ foreach ($users as $usrRow) {
         </div>
         
         <form method="post" action="users.php">
+          <?= csrfField() ?>
           <input type="hidden" name="action" value="add_user">
           <div class="form-group">
             <label class="form-label" for="school_id">School ID</label>

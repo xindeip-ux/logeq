@@ -24,6 +24,7 @@ $message = '';
 $msgType = 'success';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    requireCsrfToken();
     $reqId = (int)($_POST['request_id'] ?? 0);
     $act = $_POST['action'];
     $defaultRemark = ($act === 'approve') ? 'Endorsed for academic/laboratory use.' : 'Request not endorsed by supervising instructor.';
@@ -376,6 +377,7 @@ foreach ($history as $h) {
       <button type="button" class="logeq-modal-close" onclick="closeFacDecisionModal()" aria-label="Close"><?= icon('x', 16) ?></button>
     </div>
     <form method="post" action="faculty_approval.php">
+      <?= csrfField() ?>
       <input type="hidden" name="request_id" id="facModalReqId" value="">
       <input type="hidden" name="action" id="facModalAction" value="approve">
 

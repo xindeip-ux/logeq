@@ -69,6 +69,7 @@ if ($pdo) {
 
     // Handle POST submission (supports AJAX JSON + classic fallback)
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        requireCsrfToken();
         $action = $_POST['action'] ?? 'save_settings';
         $isAjax = !empty($_POST['ajax']);
         $adminName = $currentUser['full_name'] ?? $currentUser['name'] ?? 'Administrator';
@@ -202,6 +203,7 @@ require_once __DIR__ . '/../includes/header.php';
 <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pages/settings.css?v=<?= filemtime(__DIR__ . '/../assets/css/pages/settings.css') ?>">
 
 <form id="systemSettingsForm" method="post" action="settings.php" onsubmit="return submitSettingsAjax(event);">
+  <?= csrfField() ?>
   <input type="hidden" name="action" value="save_settings">
 
   <!-- Top Utility & Save Bar -->

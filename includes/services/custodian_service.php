@@ -185,6 +185,7 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['action']) || !$pdo) {
         return ['', ''];
     }
+    requireCsrfToken();
 
     $action = $_POST['action'];
     $reqId = (int)($_POST['request_id'] ?? 0);
@@ -452,6 +453,7 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         return ['', ''];
     }
+    requireCsrfToken();
 
     $action = $_POST['action'] ?? '';
     $validStatuses = ['No Penalty', 'Pending Assessment', 'Assessed', 'Settled'];

@@ -86,6 +86,65 @@ document.addEventListener('click', function(e) {
   }
 });
 
+// Auto-inject CSRF token into all POST forms and fetch() requests
+(function() {
+  function getCsrfTokenValue() {
+    if (window.LOGEQ_CSRF_TOKEN) return window.LOGEQ_CSRF_TOKEN;
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? meta.getAttribute('content') : '';
+  }
+
+  function injectCsrfIntoForm(form) {
+    if (!form || String(form.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
+    var tok = getCsrfTokenValue();
+    if (!tok) return;
+    var existing = form.querySelector('input[name="csrf_token"]');
+    if (!existing) {
+      existing = document.createElement('input');
+      existing.type = 'hidden';
+      existing.name = 'csrf_token';
+      form.appendChild(existing);
+    }
+    if (!existing.value) {
+      existing.value = tok;
+    }
+  }
+
+  function injectAllForms() {
+    document.querySelectorAll('form').forEach(injectCsrfIntoForm);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', injectAllForms);
+  } else {
+    injectAllForms();
+  }
+
+  document.addEventListener('submit', function(e) {
+    injectCsrfIntoForm(e.target);
+  }, true);
+
+  if (typeof window.fetch === 'function') {
+    var origFetch = window.fetch.bind(window);
+    window.fetch = function(resource, init) {
+      init = init ? Object.assign({}, init) : {};
+      var method = String(init.method || 'GET').toUpperCase();
+      var tok = getCsrfTokenValue();
+      if (method === 'POST' && tok) {
+        var hdrs = new Headers(init.headers || {});
+        if (!hdrs.has('X-CSRF-Token')) {
+          hdrs.set('X-CSRF-Token', tok);
+        }
+        init.headers = hdrs;
+        if (typeof FormData !== 'undefined' && init.body instanceof FormData && !init.body.has('csrf_token')) {
+          init.body.append('csrf_token', tok);
+        }
+      }
+      return origFetch(resource, init);
+    };
+  }
+})();
+
 // Intercept form submissions to show top progress bar & spinner during POST/SMTP processing
 document.addEventListener('submit', function(e) {
   if (e.defaultPrevented) return;

@@ -20,7 +20,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $password = $_POST['password'] ?? '';
     $rememberChecked = !empty($_POST['remember_me']);
 
-    if (empty($loginInput) || empty($password)) {
+    if (!verifyCsrfToken()) {
+        $error = 'Invalid or expired security token. Please try signing in again.';
+    } elseif (empty($loginInput) || empty($password)) {
         $error = 'Please enter both your School ID / Email and password.';
     } else {
         $pdo = getDBConnection();
@@ -121,6 +123,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
       <?php endif; ?>
 
       <form method="POST" action="" autocomplete="on">
+        <?= csrfField() ?>
         <!-- School ID / Email Field -->
         <div class="input-card">
           <div class="icon-box">

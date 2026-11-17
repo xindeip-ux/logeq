@@ -15,6 +15,7 @@ $success = '';
 
 // Handle Custodian Inventory Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    requireCsrfToken();
     $action = $_POST['action'];
 
     // 1. Stock Adjustment (Stock In / Stock Out)
@@ -383,6 +384,7 @@ if ($pdo) {
     </div>
 
     <form method="POST" action="inventory.php">
+      <?= csrfField() ?>
       <input type="hidden" name="action" value="stock_adjustment">
       <input type="hidden" id="stockEqId" name="equipment_id" value="">
 
@@ -442,6 +444,7 @@ if ($pdo) {
     </div>
 
     <form method="POST" action="inventory.php">
+      <?= csrfField() ?>
       <input type="hidden" name="action" value="update_condition">
       <input type="hidden" id="condEqId" name="equipment_id" value="">
 

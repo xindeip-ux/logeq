@@ -54,6 +54,7 @@ if ($pdo && $needsFaculty) {
 $sysCfg = getSystemSettings($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireCsrfToken();
     $termsAccepted = isset($_POST['terms_accepted']) && $_POST['terms_accepted'] === '1';
     if (!$termsAccepted) {
         $formError = 'You must read and agree to the Accountability Guidelines before submitting.';
@@ -258,6 +259,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
 
       <form method="post" id="borrowForm">
+        <?= csrfField() ?>
         <!-- STEP 1: Guidelines -->
         <div class="step-pane active" id="step1">
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px;margin-bottom:16px;">

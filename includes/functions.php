@@ -20,6 +20,7 @@ function currentUser() {
         exit;
     }
     $_SESSION['last_activity'] = time();
+    requireCsrfToken();
     return $_SESSION['user'];
 }
 
@@ -55,12 +56,36 @@ function csrfField() {
 
 function verifyCsrfToken($token = null) {
     if ($token === null) {
-        $token = $_POST['csrf_token'] ?? '';
+        $token = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     }
     if (empty($_SESSION['csrf_token']) || empty($token)) {
         return false;
     }
     return hash_equals($_SESSION['csrf_token'], (string)$token);
+}
+
+function requireCsrfToken() {
+    static $verified = false;
+    if ($verified || PHP_SAPI === 'cli' || (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST')) {
+        return;
+    }
+    if (!verifyCsrfToken()) {
+        http_response_code(403);
+        $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+            || !empty($_POST['ajax']);
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode([
+                'ok'      => false,
+                'success' => false,
+                'message' => 'Security token expired or invalid (CSRF check failed). Please refresh the page and try again.'
+            ]);
+        } else {
+            echo '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>403 Invalid Request</title></head><body style="font-family:system-ui,sans-serif;padding:40px;text-align:center;color:#0F172A;"><h2>403 &ndash; Security Validation Failed</h2><p style="color:#475569;">Invalid or expired CSRF security token. Please go back, refresh the page, and try again.</p><p><a href="javascript:history.back()" style="color:#152B52;font-weight:700;">Go Back</a></p></body></html>';
+        }
+        exit;
+    }
+    $verified = true;
 }
 
 function generateTransactionCode(PDO $pdo) {

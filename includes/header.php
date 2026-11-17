@@ -44,11 +44,13 @@ $isEditorial = !empty($useEditorialShell);
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="<?= e(getCsrfToken()) ?>">
   <title><?= e(APP_NAME) ?> | <?= e(CAMPUS_NAME) ?></title>
   <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/img/favicon.png?v=<?= filemtime(__DIR__ . '/../assets/img/favicon.png') ?>">
   <link rel="apple-touch-icon" href="<?= BASE_URL ?>assets/img/favicon.png?v=<?= filemtime(__DIR__ . '/../assets/img/favicon.png') ?>">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
   <script>
+    window.LOGEQ_CSRF_TOKEN = <?= json_encode(getCsrfToken()) ?>;
     (function() {
       try {
         var collapsed = localStorage.getItem('logeq_sidebar_collapsed');

@@ -155,6 +155,7 @@
     </div>
 
     <form method="post" id="walkinForm" style="padding:22px 24px;">
+      <?= csrfField() ?>
       <input type="hidden" name="action" value="quick_walkin_borrow">
 
       <div style="display:grid; grid-template-columns: 1fr 1fr; gap:18px; margin-bottom:16px;">
@@ -523,6 +524,7 @@
 
       <!-- Form (Release Details) -->
       <form method="post" id="releaseForm">
+        <?= csrfField() ?>
         <input type="hidden" name="action" value="release">
         <input type="hidden" name="request_id" id="relReqId" value="">
         
@@ -658,6 +660,7 @@
 
       <!-- Condition & Penalty Assessment Form -->
       <form method="post" id="returnForm">
+        <?= csrfField() ?>
         <input type="hidden" name="action" value="return">
         <input type="hidden" name="request_id" id="retReqId" value="">
         
@@ -754,6 +757,7 @@
             <h2 style="font-size:17px;font-weight:800;color:#080C16;margin-bottom:8px;">Reject Borrowing Request?</h2>
             <p class="text-muted text-sm mb-4" style="line-height:1.5;">You are about to reject <strong id="rejUserName" style="color:#080C16;"></strong>'s request for <strong id="rejEqName" style="color:#152B52;"></strong>.</p>
             <form method="post" style="text-align:left;">
+                <?= csrfField() ?>
                 <input type="hidden" name="action" value="reject_custodian">
                 <input type="hidden" name="request_id" id="rejectReqId" value="">
                 
@@ -785,6 +789,7 @@
             <h2 style="font-size:17px;font-weight:800;color:#080C16;margin-bottom:8px;">Approve Borrowing Request?</h2>
             <p class="text-muted text-sm mb-4" style="line-height:1.5;">Approve <strong id="apprUserName" style="color:#080C16;"></strong>'s request for <strong id="apprEqName" style="color:#152B52;"></strong>? The borrower will present their ID/pass for physical release.</p>
             <form method="post" style="display:flex; gap:10px; justify-content:center; margin-top:18px;">
+                <?= csrfField() ?>
                 <input type="hidden" name="action" value="approve_custodian">
                 <input type="hidden" name="request_id" id="approveReqId" value="">
                 <button type="button" class="btn btn-secondary" onclick="document.getElementById('approveModal').style.display='none'" style="flex:1;">Cancel</button>
@@ -834,6 +839,7 @@
             </div>
 
             <form method="post">
+                <?= csrfField() ?>
                 <input type="hidden" name="action" value="quick_return">
                 <input type="hidden" name="request_id" id="qrReqId" value="">
                 

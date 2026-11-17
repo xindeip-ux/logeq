@@ -9,19 +9,15 @@ function closeAddUserModal() {
 function toggleModalFields(role) {
     const fields = document.getElementById('modal-academic-fields');
     const yearSec = document.getElementById('modal-year-section-wrap');
+    if (fields) fields.style.display = 'block';
     if (role === 'student') {
-        fields.style.display = 'block';
         if (yearSec) yearSec.style.display = 'flex';
-    } else if (role === 'faculty') {
-        fields.style.display = 'block';
-        if (yearSec) yearSec.style.display = 'none';
-        document.getElementById('year_level').value = '';
-        document.getElementById('section').value = '';
     } else {
-        fields.style.display = 'none';
-        document.getElementById('department').value = '';
-        document.getElementById('year_level').value = '';
-        document.getElementById('section').value = '';
+        if (yearSec) yearSec.style.display = 'none';
+        const yl = document.getElementById('year_level');
+        const sc = document.getElementById('section');
+        if (yl) yl.value = '';
+        if (sc) sc.value = '';
     }
 }
 // Ensure we hide fields if not student/faculty initially
@@ -71,19 +67,15 @@ function closeEditUserModal() {
 function toggleEditModalFields(role) {
     const fields = document.getElementById('edit-modal-academic-fields');
     const yearSec = document.getElementById('edit-modal-year-section-wrap');
+    if (fields) fields.style.display = 'block';
     if (role === 'student') {
-        fields.style.display = 'block';
         if (yearSec) yearSec.style.display = 'flex';
-    } else if (role === 'faculty') {
-        fields.style.display = 'block';
-        if (yearSec) yearSec.style.display = 'none';
-        document.getElementById('edit_year_level').value = '';
-        document.getElementById('edit_section').value = '';
     } else {
-        fields.style.display = 'none';
-        document.getElementById('edit_department').value = '';
-        document.getElementById('edit_year_level').value = '';
-        document.getElementById('edit_section').value = '';
+        if (yearSec) yearSec.style.display = 'none';
+        const yl = document.getElementById('edit_year_level');
+        const sc = document.getElementById('edit_section');
+        if (yl) yl.value = '';
+        if (sc) sc.value = '';
     }
 }
 

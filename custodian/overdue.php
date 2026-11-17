@@ -167,7 +167,7 @@ extract(getOverduePenaltyData($pdo));
                     </td>
                     <td style="text-align:right;white-space:nowrap;" onclick="event.stopPropagation();">
                       <div style="display:inline-flex;align-items:center;gap:5px;justify-content:flex-end;">
-                        <form method="post" action="overdue.php?view=overdue" data-no-loading onsubmit="return sendReminderAjax(event, this)" style="display:inline;margin:0;">
+                        <form method="post" action="overdue.php?view=overdue" data-no-loading onsubmit="return sendReminderAjax(event, this)" style="display:inline;margin:0;"><?= csrfField() ?>
                           <input type="hidden" name="action" value="send_reminder">
                           <input type="hidden" name="ajax" value="1">
                           <input type="hidden" name="request_id" value="<?= (int)$r['id'] ?>">

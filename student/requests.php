@@ -22,6 +22,7 @@ $flashType = 'success';
 
 // Handle Cancel Request Action for Pending / Faculty Approval requests
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'cancel_request') {
+    requireCsrfToken();
     $cancelId = (int)($_POST['request_id'] ?? 0);
     if ($pdo && $cancelId > 0 && !empty($user['id'])) {
         $chkStmt = $pdo->prepare("SELECT * FROM borrowing_requests WHERE id = ? AND user_id = ?");
@@ -240,6 +241,7 @@ if ($pdo && !empty($user['id'])) {
       <button type="button" class="logeq-modal-close" onclick="closeCancelModal()" aria-label="Close"><?= icon('x', 16) ?></button>
     </div>
     <form method="post" action="requests.php">
+      <?= csrfField() ?>
       <input type="hidden" name="action" value="cancel_request">
       <input type="hidden" name="request_id" id="cancelReqIdInput" value="">
       <div class="logeq-modal-body">

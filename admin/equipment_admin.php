@@ -14,6 +14,7 @@ $success = '';
 
 // Handle Add / Edit Equipment Form Submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    requireCsrfToken();
     $action = $_POST['action'];
     $code = trim($_POST['code'] ?? '');
     
@@ -296,6 +297,7 @@ foreach ($equipmentList as $eqItem) {
                 <td><?= statusBadge($eq['status']) ?></td>
                 <td onclick="event.stopPropagation();">
                   <form method="post" action="equipment_admin.php" class="em-status-wrap" style="margin:0;">
+                    <?= csrfField() ?>
                     <input type="hidden" name="action" value="toggle_equipment_active">
                     <input type="hidden" name="equipment_id" value="<?= (int)$eq['id'] ?>">
                     <input type="hidden" name="is_active" value="<?= $isEqActive ? 0 : 1 ?>">
@@ -342,6 +344,7 @@ foreach ($equipmentList as $eqItem) {
         </div>
         
         <form method="post" action="equipment_admin.php" enctype="multipart/form-data">
+          <?= csrfField() ?>
           <input type="hidden" id="action" name="action" value="add_equipment">
           <input type="hidden" id="equipment_id" name="equipment_id" value="">
           

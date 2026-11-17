@@ -56,7 +56,7 @@ extract(loadAndHandleUserProfile($pdo, $uid, $sessionUser));
           </div>
           <button type="button" class="logeq-modal-close" onclick="cancelPhotoEdit()" aria-label="Close"><?= icon('x', 16) ?></button>
         </div>
-        <form id="profilePhotoForm" method="post" action="profile.php" enctype="multipart/form-data" onsubmit="return submitPhotoAjax(event);">
+        <form id="profilePhotoForm" method="post" action="profile.php" enctype="multipart/form-data" onsubmit="return submitPhotoAjax(event);"><?= csrfField() ?>
           <input type="hidden" name="action" value="upload_photo">
           <div class="logeq-modal-body" style="display:flex; flex-direction:column; align-items:center; gap:14px;">
             <div id="photoModalPreview" style="width:88px; height:88px; border-radius:50%; border:2px solid #E2E8F0; background:#0F1E36; color:#F5B82E; display:flex; align-items:center; justify-content:center; font-size:28px; font-weight:800; overflow:hidden;">
@@ -119,7 +119,7 @@ extract(loadAndHandleUserProfile($pdo, $uid, $sessionUser));
         </div>
       </div>
 
-      <form id="profileContactForm" method="post" action="profile.php" onsubmit="return submitProfileAjax(event);" style="display:none;">
+      <form id="profileContactForm" method="post" action="profile.php" onsubmit="return submitProfileAjax(event);" style="display:none;"><?= csrfField() ?>
         <input type="hidden" name="action" value="update_profile">
         <div class="prof-ed-form-grid">
           <div>
@@ -184,7 +184,7 @@ extract(loadAndHandleUserProfile($pdo, $uid, $sessionUser));
         </div>
       </div>
 
-      <form id="profilePasswordForm" method="post" action="profile.php" onsubmit="return submitPasswordAjax(event);" style="display:none;">
+      <form id="profilePasswordForm" method="post" action="profile.php" onsubmit="return submitPasswordAjax(event);" style="display:none;"><?= csrfField() ?>
         <input type="hidden" name="action" value="change_password">
         <div class="prof-ed-form-grid-3">
           <div>

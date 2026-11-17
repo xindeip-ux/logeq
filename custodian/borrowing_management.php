@@ -179,7 +179,7 @@ extract(getCustodianBorrowingData($pdo));
                       <?= icon('package', 13) ?>
                     </button>
                   <?php elseif ($r['status'] === 'Borrowed' || $r['status'] === 'Overdue'): ?>
-                    <form method="post" action="overdue.php" data-no-loading onsubmit="return sendReminderAjax(event, this)" style="display:inline; margin:0;">
+                    <form method="post" action="overdue.php" data-no-loading onsubmit="return sendReminderAjax(event, this)" style="display:inline; margin:0;"><?= csrfField() ?>
                       <input type="hidden" name="action" value="send_reminder">
                       <input type="hidden" name="ajax" value="1">
                       <input type="hidden" name="request_id" value="<?= (int)$r['id'] ?>">

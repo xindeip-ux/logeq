@@ -31,6 +31,7 @@ $needsFacultyGlobal = false;
 $formError = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'submit_borrow_request') {
+    requireCsrfToken();
     // 3a. Terms accepted validation
     $termsAccepted = isset($_POST['terms_accepted']) && $_POST['terms_accepted'] === '1';
     if (!$termsAccepted) {
@@ -349,6 +350,7 @@ $penaltyNoticeText = $sysSettings['penalty_policy_notice'] ?? 'Late returns and 
             </div>
 
             <form method="post" id="borrowForm" action="equipment.php">
+                <?= csrfField() ?>
                 <input type="hidden" name="action" value="submit_borrow_request">
                 <input type="hidden" name="equipment_id" id="wizEqId" value="">
 

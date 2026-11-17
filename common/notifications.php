@@ -8,6 +8,7 @@ $uid = (int)($user['id'] ?? 0);
 
 // Handle POST actions: Mark as read / Mark all as read (supports AJAX without page reload)
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']) && $pdo && $uid > 0) {
+    requireCsrfToken();
     $action = $_POST['action'];
     if ($action === 'mark_read') {
         $notifId = (int)($_POST['notification_id'] ?? 0);
@@ -84,6 +85,7 @@ if ($pdo && $uid > 0) {
   </div>
   <?php if ($unreadCount > 0): ?>
     <form method="post" action="notifications.php<?= $filter === 'unread' ? '?filter=unread' : '' ?>" style="margin:0;">
+      <?= csrfField() ?>
       <input type="hidden" name="action" value="mark_all_read">
       <button type="submit" class="btn btn-secondary btn-sm" style="display:flex; align-items:center; gap:6px;">
         <?= icon('check', 14) ?> Mark All as Read
@@ -158,7 +160,7 @@ if ($pdo && $uid > 0) {
             <?php endif; ?>
 
             <?php if (!$n['is_read']): ?>
-              <form method="post" action="notifications.php<?= $filter === 'unread' ? '?filter=unread' : '' ?>" style="margin:0; display:inline;">
+              <form method="post" action="notifications.php<?= $filter === 'unread' ? '?filter=unread' : '' ?>" style="margin:0; display:inline;"><?= csrfField() ?>
                 <input type="hidden" name="action" value="mark_read">
                 <input type="hidden" name="notification_id" value="<?= (int)$n['id'] ?>">
                 <button type="submit" class="btn btn-ghost btn-sm" style="padding:2px 8px; font-size:11px; height:auto; color:#64748b;">

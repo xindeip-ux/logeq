@@ -48,6 +48,7 @@ $formError = '';
 $needsFaculty = stripos($item['restriction'], 'Faculty') !== false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireCsrfToken();
     $termsAccepted = isset($_POST['terms_accepted']) && $_POST['terms_accepted'] === '1';
     if (!$termsAccepted) {
         $formError = 'You must read and agree to the Accountability Guidelines before submitting.';
@@ -219,6 +220,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
 
       <form method="post" id="borrowForm">
+        <?= csrfField() ?>
         
         <!-- STEP 1: Terms -->
         <div class="step-pane active" id="step1">

@@ -80,6 +80,54 @@ function previewSelectedPhoto(input) {
   reader.readAsDataURL(file);
 }
 
+function compressProfileImageFile(file, callback) {
+  if (!file || file.type === 'image/gif' || typeof HTMLCanvasElement === 'undefined') {
+    callback(file, file ? file.name : 'profile.jpg');
+    return;
+  }
+
+  var reader = new FileReader();
+  reader.onerror = function() { callback(file, file.name); };
+  reader.onload = function(ev) {
+    var img = new Image();
+    img.onerror = function() { callback(file, file.name); };
+    img.onload = function() {
+      var maxDim = 600;
+      var w = img.naturalWidth || img.width;
+      var h = img.naturalHeight || img.height;
+      if (!w || !h) {
+        callback(file, file.name);
+        return;
+      }
+      if (w > maxDim || h > maxDim) {
+        var scale = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+      }
+      var canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) {
+        callback(file, file.name);
+        return;
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      canvas.toBlob(function(blob) {
+        if (!blob) {
+          callback(file, file.name);
+          return;
+        }
+        callback(blob, 'profile.jpg');
+      }, 'image/jpeg', 0.9);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
 function submitPhotoAjax(e) {
   if (e) e.preventDefault();
   var fileInput = document.getElementById('prof_photo_file');
@@ -97,49 +145,51 @@ function submitPhotoAjax(e) {
     btn.disabled = true;
   }
 
-  var fd = new FormData();
-  fd.set('action', 'upload_photo');
-  fd.set('ajax', '1');
-  fd.append('profile_photo', fileInput.files[0]);
+  compressProfileImageFile(fileInput.files[0], function(uploadBlob, uploadName) {
+    var fd = new FormData();
+    fd.set('action', 'upload_photo');
+    fd.set('ajax', '1');
+    fd.append('profile_photo', uploadBlob, uploadName || 'profile.jpg');
 
-  fetch('profile.php', {
-    method: 'POST',
-    body: fd,
-    headers: { 'X-Requested-With': 'XMLHttpRequest' }
-  })
-  .then(function(res) { return res.json(); })
-  .then(function(json) {
-    if (json && json.success) {
-      initialPhotoUrl = json.photo_url || '';
-      initialUserInitial = json.initial || initialUserInitial;
-      updateAvatarDom(initialPhotoUrl, initialUserInitial, initialUserName);
-      var rmBtn = document.getElementById('removePhotoBtn');
-      if (rmBtn) rmBtn.style.display = initialPhotoUrl ? 'inline-flex' : 'none';
-      var form = document.getElementById('profilePhotoForm');
-      if (form) form.reset();
-      togglePhotoEdit(false);
-      if (window.CEMS && typeof CEMS.toast === 'function') {
-        CEMS.toast(json.message || 'Profile photo updated.', 'success');
+    fetch('profile.php', {
+      method: 'POST',
+      body: fd,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(json) {
+      if (json && json.success) {
+        initialPhotoUrl = json.photo_url || '';
+        initialUserInitial = json.initial || initialUserInitial;
+        updateAvatarDom(initialPhotoUrl, initialUserInitial, initialUserName);
+        var rmBtn = document.getElementById('removePhotoBtn');
+        if (rmBtn) rmBtn.style.display = initialPhotoUrl ? 'inline-flex' : 'none';
+        var form = document.getElementById('profilePhotoForm');
+        if (form) form.reset();
+        togglePhotoEdit(false);
+        if (window.CEMS && typeof CEMS.toast === 'function') {
+          CEMS.toast(json.message || 'Profile photo updated.', 'success');
+        }
+      } else {
+        updateAvatarDom(initialPhotoUrl, initialUserInitial, initialUserName);
+        if (window.CEMS && typeof CEMS.toast === 'function') {
+          CEMS.toast((json && json.message) || 'Failed to upload profile photo.', 'error');
+        }
       }
-    } else {
+    })
+    .catch(function() {
       updateAvatarDom(initialPhotoUrl, initialUserInitial, initialUserName);
       if (window.CEMS && typeof CEMS.toast === 'function') {
-        CEMS.toast((json && json.message) || 'Failed to upload profile photo.', 'error');
+        CEMS.toast('Network error while uploading photo.', 'error');
       }
-    }
-  })
-  .catch(function() {
-    updateAvatarDom(initialPhotoUrl, initialUserInitial, initialUserName);
-    if (window.CEMS && typeof CEMS.toast === 'function') {
-      CEMS.toast('Network error while uploading photo.', 'error');
-    }
-  })
-  .finally(function() {
-    if (window.CEMS && typeof CEMS.setBtnLoading === 'function') {
-      CEMS.setBtnLoading(btn, false);
-    } else if (btn) {
-      btn.disabled = false;
-    }
+    })
+    .finally(function() {
+      if (window.CEMS && typeof CEMS.setBtnLoading === 'function') {
+        CEMS.setBtnLoading(btn, false);
+      } else if (btn) {
+        btn.disabled = false;
+      }
+    });
   });
 
   return false;
