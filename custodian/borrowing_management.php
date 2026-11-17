@@ -12,6 +12,9 @@ require_once __DIR__ . '/../includes/header.php';
 $pdo = getDBConnection();
 [$message, $error] = handleCustodianBorrowingPost($pdo, $currentUser);
 extract(getCustodianBorrowingData($pdo));
+$sysSettings = getSystemSettings($pdo);
+$walkinEnabled = (($sysSettings['allow_walkin_borrowing'] ?? '1') === '1');
+$walkinMaxHours = max(1, (int)($sysSettings['walkin_max_hours'] ?? 4));
 ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pages/borrowing_management.css?v=<?= filemtime(__DIR__ . '/../assets/css/pages/borrowing_management.css') ?>">
 <div class="bm-shell">
@@ -41,7 +44,7 @@ extract(getCustodianBorrowingData($pdo));
       </select>
     </div>
 
-    <button type="button" class="bm-btn-primary" onclick="openWalkinModal()">
+    <button type="button" class="bm-btn-primary" <?= $walkinEnabled ? 'onclick="openWalkinModal()"' : 'disabled title="Quick Walk-in borrowing is disabled in System Settings" style="opacity:0.55;cursor:not-allowed;"' ?>>
       <?= icon('plus', 14) ?>
       <span>Quick Walk-in Borrow</span>
     </button>

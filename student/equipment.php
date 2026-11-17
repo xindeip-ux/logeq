@@ -89,9 +89,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
     }
     
-    // 3e. If student and equipment requires faculty endorsement, require valid active faculty
+    // 3e. Enforce System Settings policies & faculty endorsement
+    if (!$formError && $itm && $pdo) {
+        $formError = validateBorrowPolicyRules(
+            $pdo,
+            (int)$user['id'],
+            (int)strtotime($borrow_datetime),
+            (int)strtotime($expected_return_datetime),
+            false
+        );
+    }
+
     if (!$formError && $itm) {
-        $needsFacultyGlobal = stripos($itm['restriction'], 'Faculty') !== false;
+        $sysCfgEq = getSystemSettings($pdo);
+        $enforceFaculty = (($sysCfgEq['enforce_faculty_approval'] ?? '1') === '1');
+        $needsFacultyGlobal = $enforceFaculty && (stripos($itm['restriction'], 'Faculty') !== false);
         if ($needsFacultyGlobal && $user['role'] === 'student') {
             if (!$faculty_id) {
                 $formError = 'Faculty endorsement is required for this equipment. Please select an active instructor.';
@@ -158,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $formError = 'Failed to submit borrowing request due to a database error.';
             }
         } catch (Exception $e) {
-            $formError = 'Error generating transaction: ' . $e->getMessage();
+            $formError = formatSafeError($e, 'Failed to submit borrowing request. Please try again.');
         }
     }
 }

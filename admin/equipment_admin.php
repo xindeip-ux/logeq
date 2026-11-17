@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $stmt->execute([$new_active, $eqId]);
                 $success = 'Equipment status updated: ' . ($new_active ? 'Reactivated' : 'Deactivated') . ' successfully.';
             } catch (PDOException $e) {
-                $error = 'Database error: ' . $e->getMessage();
+                $error = formatSafeError($e, 'Failed to update equipment status. Please try again.');
             }
         }
     } elseif ($action === 'delete_equipment') {
@@ -48,11 +48,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $stmt->execute([$delId]);
                 $success = 'Equipment deleted successfully.';
             } catch (PDOException $e) {
-                if ($e->getCode() == '23000' || strpos($e->getMessage(), '23000') !== false) {
-                    $error = 'Cannot delete this record because it has related borrowing transactions. Consider deactivating it instead.';
-                } else {
-                    $error = 'Failed to delete equipment: ' . $e->getMessage();
-                }
+                $safeMsg = formatSafeError($e, 'Failed to delete equipment. Please try again.');
+                $error = ((string)$e->getCode() === '23000')
+                    ? 'Cannot delete this record because it has related borrowing transactions. Consider deactivating it instead.'
+                    : $safeMsg;
             }
         }
     } else {
@@ -61,37 +60,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         } else {
             if ($pdo) {
                 try {
-                    // Hardened File Upload Logic
+                    // Hardened MIME-based File Upload Logic (derives extension from detected MIME type)
                     $image_path = null;
-                    if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
-                        $tmp_name = $_FILES['image']['tmp_name'];
-                        $file_size = (int)$_FILES['image']['size'];
-                        $file_name = basename($_FILES['image']['name']);
-                        $ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
-                        $allowed = ['jpg', 'jpeg', 'png', 'webp', 'jfif'];
-
-                        // 1. Max size check: 3MB
-                        if ($file_size > 3 * 1024 * 1024) {
-                            $error = 'Image file size must not exceed 3MB.';
-                        } elseif (!in_array($ext, $allowed, true)) {
-                            $error = 'Invalid image format. Only JPG, JPEG, PNG, and WEBP allowed.';
+                    $uploadedAbs = '';
+                    $imgErrCode = $_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE;
+                    if (isset($_FILES['image']) && $imgErrCode !== UPLOAD_ERR_NO_FILE) {
+                        if ($imgErrCode !== UPLOAD_ERR_OK) {
+                            $error = 'Image upload failed (error code ' . (int)$imgErrCode . ').';
                         } else {
-                            // 2. MIME & image integrity check
-                            $imgInfo = @getimagesize($tmp_name);
-                            if ($imgInfo === false) {
-                                $error = 'The uploaded file is not a valid image.';
+                            $tmp_name = $_FILES['image']['tmp_name'];
+                            $file_size = (int)$_FILES['image']['size'];
+                            $mimeMap = [
+                                'image/jpeg' => 'jpg',
+                                'image/png'  => 'png',
+                                'image/webp' => 'webp',
+                                'image/gif'  => 'gif',
+                            ];
+
+                            if ($file_size > 3 * 1024 * 1024) {
+                                $error = 'Image file size must not exceed 3MB.';
                             } else {
-                                $safeCode = preg_replace('/[^a-zA-Z0-9_-]/', '', $code);
-                                $new_filename = ($safeCode ?: 'eq') . '_' . time() . '.' . $ext;
-                                $uploadDir = __DIR__ . '/../uploads/equipment/';
-                                if (!is_dir($uploadDir)) {
-                                    @mkdir($uploadDir, 0755, true);
+                                $imgInfo = @getimagesize($tmp_name);
+                                $detectedMime = is_array($imgInfo) ? ($imgInfo['mime'] ?? '') : '';
+                                $finfoMime = '';
+                                if (function_exists('finfo_open')) {
+                                    $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+                                    if ($finfo) {
+                                        $finfoMime = (string)@finfo_file($finfo, $tmp_name);
+                                        @finfo_close($finfo);
+                                    }
                                 }
-                                $dest = $uploadDir . $new_filename;
-                                if (move_uploaded_file($tmp_name, $dest)) {
-                                    $image_path = 'uploads/equipment/' . $new_filename;
+
+                                if (!$imgInfo || !isset($mimeMap[$detectedMime]) || ($finfoMime !== '' && $finfoMime !== $detectedMime)) {
+                                    $error = 'Invalid image format. Only JPG, PNG, WEBP, or GIF images are allowed.';
                                 } else {
-                                    $error = 'Failed to save uploaded image.';
+                                    $ext = $mimeMap[$detectedMime];
+                                    $safeCode = preg_replace('/[^a-zA-Z0-9_-]/', '', $code);
+                                    $new_filename = ($safeCode ?: 'eq') . '_' . time() . '.' . $ext;
+                                    $uploadDir = __DIR__ . '/../uploads/equipment/';
+                                    if (!is_dir($uploadDir)) {
+                                        @mkdir($uploadDir, 0755, true);
+                                    }
+                                    $dest = $uploadDir . $new_filename;
+                                    if (move_uploaded_file($tmp_name, $dest)) {
+                                        $image_path = 'uploads/equipment/' . $new_filename;
+                                        $uploadedAbs = $dest;
+                                    } else {
+                                        $error = 'Failed to save uploaded image.';
+                                    }
                                 }
                             }
                         }
@@ -103,6 +119,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             $stmt = $pdo->prepare("SELECT * FROM equipment WHERE code = ?");
                             $stmt->execute([$code]);
                             if ($stmt->fetch()) {
+                                if ($uploadedAbs !== '' && is_file($uploadedAbs)) {
+                                    @unlink($uploadedAbs);
+                                }
                                 $error = 'Equipment Code already exists.';
                             } else {
                                 $insert = $pdo->prepare("INSERT INTO equipment (code, name, category, description, image_path, total_quantity, available_quantity, condition_status, status, restriction, location) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -111,10 +130,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             }
                         } elseif ($action === 'edit_equipment') {
                             $id = (int)$_POST['equipment_id'];
-                            
+                            $oldImageRel = '';
                             if ($image_path) {
+                                $oldStmt = $pdo->prepare("SELECT image_path FROM equipment WHERE id = ?");
+                                $oldStmt->execute([$id]);
+                                $oldImageRel = (string)$oldStmt->fetchColumn();
+
                                 $update = $pdo->prepare("UPDATE equipment SET code=?, name=?, category=?, description=?, image_path=?, total_quantity=?, available_quantity=?, condition_status=?, status=?, restriction=?, location=? WHERE id=?");
                                 $update->execute([$code, $name, $category, $description, $image_path, $total_quantity, $available_quantity, $condition_status, $status, $restriction, $location, $id]);
+
+                                if ($oldImageRel !== '' && strpos($oldImageRel, 'uploads/equipment/') === 0 && strpos($oldImageRel, '..') === false && $oldImageRel !== $image_path) {
+                                    $oldAbs = __DIR__ . '/../' . $oldImageRel;
+                                    if (is_file($oldAbs)) {
+                                        @unlink($oldAbs);
+                                    }
+                                }
                             } else {
                                 $update = $pdo->prepare("UPDATE equipment SET code=?, name=?, category=?, description=?, total_quantity=?, available_quantity=?, condition_status=?, status=?, restriction=?, location=? WHERE id=?");
                                 $update->execute([$code, $name, $category, $description, $total_quantity, $available_quantity, $condition_status, $status, $restriction, $location, $id]);
@@ -123,7 +153,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         }
                     }
                 } catch (PDOException $e) {
-                    $error = 'Database error: ' . $e->getMessage();
+                    if (!empty($uploadedAbs) && is_file($uploadedAbs)) {
+                        @unlink($uploadedAbs);
+                    }
+                    $error = formatSafeError($e, 'Failed to save equipment record. Please try again.');
                 }
             }
         }

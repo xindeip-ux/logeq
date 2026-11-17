@@ -93,7 +93,7 @@ function handleProfilePhotoUpload(PDO $pdo, int $uid, array $sessionUser, bool $
         if (is_file($destAbs)) {
             @unlink($destAbs);
         }
-        $err = 'Database update failed: ' . $e->getMessage();
+        $err = formatSafeError($e, 'Failed to update profile photo. Please try again.');
         sendProfileJsonError($isAjax, $err);
         return $err;
     }
@@ -129,7 +129,7 @@ function handleProfilePhotoRemoval(PDO $pdo, int $uid, array $sessionUser, bool 
         header('Location: profile.php?msg=' . urlencode($okMsg));
         exit;
     } catch (Exception $e) {
-        $err = 'Failed to remove profile photo: ' . $e->getMessage();
+        $err = formatSafeError($e, 'Failed to remove profile photo. Please try again.');
         sendProfileJsonError($isAjax, $err);
         return $err;
     }
@@ -222,7 +222,7 @@ function handleProfilePost(?PDO $pdo, int $uid, array $sessionUser): string {
                     exit;
                 }
             } catch (Exception $e) {
-                $error = 'Failed to update profile: ' . $e->getMessage();
+                $error = formatSafeError($e, 'Failed to update profile. Please try again.');
             }
         }
 
@@ -264,7 +264,7 @@ function handleProfilePost(?PDO $pdo, int $uid, array $sessionUser): string {
                     exit;
                 }
             } catch (Exception $e) {
-                $error = 'Failed to update password: ' . $e->getMessage();
+                $error = formatSafeError($e, 'Failed to update password. Please try again.');
             }
         }
 

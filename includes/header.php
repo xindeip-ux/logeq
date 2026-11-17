@@ -28,10 +28,20 @@ if ($pdoHeader && !empty($user['id'])) {
 }
 $role = $user['role'];
 
-if ($pdoHeader && (empty($_SESSION['last_overdue_sync']) || (time() - (int)$_SESSION['last_overdue_sync'] > 60))) {
-    syncOverdueStatuses($pdoHeader);
-    syncDueNotifications($pdoHeader);
-    $_SESSION['last_overdue_sync'] = time();
+if ($pdoHeader) {
+    $lastGlobalSyncFile = __DIR__ . '/../logs/last_overdue_sync.txt';
+    $lastGlobalSync = is_file($lastGlobalSyncFile) ? (int)@file_get_contents($lastGlobalSyncFile) : 0;
+    $lastSessionSync = (int)($_SESSION['last_overdue_sync'] ?? 0);
+    if (time() - max($lastGlobalSync, $lastSessionSync) > 60) {
+        syncOverdueStatuses($pdoHeader);
+        syncDueNotifications($pdoHeader);
+        $nowSync = time();
+        $_SESSION['last_overdue_sync'] = $nowSync;
+        if (!is_dir(__DIR__ . '/../logs')) {
+            @mkdir(__DIR__ . '/../logs', 0755, true);
+        }
+        @file_put_contents($lastGlobalSyncFile, (string)$nowSync, LOCK_EX);
+    }
 }
 
 $activeTab = isset($activeTab) ? $activeTab : 'dashboard';

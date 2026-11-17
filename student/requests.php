@@ -29,14 +29,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $chkStmt->execute([$cancelId, $user['id']]);
         $reqRow = $chkStmt->fetch();
         if ($reqRow && in_array($reqRow['status'], ['Pending', 'Faculty Approval'], true)) {
+            // Ensure approval enum columns support 'Cancelled' on strict-mode SQL servers
+            try {
+                $colStmt = $pdo->query("SHOW COLUMNS FROM borrowing_requests WHERE Field IN ('faculty_approval_status', 'custodian_approval_status')");
+                foreach ($colStmt->fetchAll(PDO::FETCH_ASSOC) as $colInfo) {
+                    $field = $colInfo['Field'] ?? '';
+                    $typeStr = (string)($colInfo['Type'] ?? '');
+                    if ($field === 'faculty_approval_status' && stripos($typeStr, "'Cancelled'") === false) {
+                        $pdo->exec("ALTER TABLE borrowing_requests MODIFY COLUMN faculty_approval_status ENUM('Pending','Approved','Rejected','N/A','Cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'N/A'");
+                    } elseif ($field === 'custodian_approval_status' && stripos($typeStr, "'Cancelled'") === false) {
+                        $pdo->exec("ALTER TABLE borrowing_requests MODIFY COLUMN custodian_approval_status ENUM('Pending','Approved','Rejected','Cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Pending'");
+                    }
+                }
+            } catch (Exception $e) {}
+
             $upd = $pdo->prepare("
                 UPDATE borrowing_requests 
                 SET status = 'Cancelled', 
                     custodian_approval_status = 'Cancelled',
                     faculty_approval_status = CASE WHEN faculty_approval_status = 'Pending' THEN 'Cancelled' ELSE faculty_approval_status END
-                WHERE id = ? AND user_id = ?
+                WHERE id = ? AND user_id = ? AND status IN ('Pending', 'Faculty Approval')
             ");
-            if ($upd->execute([$cancelId, $user['id']])) {
+            if ($upd->execute([$cancelId, $user['id']]) && $upd->rowCount() > 0) {
                 $flashMsg = 'Borrowing request ' . $reqRow['request_code'] . ' has been cancelled.';
                 $flashType = 'warning';
                 createNotification(
@@ -47,6 +61,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     'request_cancelled',
                     $cancelId
                 );
+            } else {
+                $flashMsg = 'Unable to cancel request ' . $reqRow['request_code'] . '. Its status may have changed.';
+                $flashType = 'danger';
             }
         } else {
             $flashMsg = 'Only requests that are still Pending or awaiting Faculty Approval can be cancelled.';
@@ -66,7 +83,8 @@ if ($pdo && !empty($user['id'])) {
                e.location as equipment_location,
                u_fac.full_name as faculty_name,
                u_cust.full_name as custodian_name,
-               u_rel.full_name as released_by_name
+               u_rel.full_name as released_by_name,
+               COALESCE((SELECT dlr.penalty_status FROM damage_loss_records dlr WHERE dlr.borrowing_request_id = br.id ORDER BY dlr.id DESC LIMIT 1), br.penalty_status) AS penalty_status
         FROM borrowing_requests br
         JOIN equipment e ON br.equipment_id = e.id
         LEFT JOIN users u_fac ON br.faculty_id = u_fac.id
@@ -85,6 +103,14 @@ if ($pdo && !empty($user['id'])) {
         $r['formatted_return_date'] = !empty($r['expected_return_date']) ? date('M d, Y • h:i A', strtotime($r['expected_return_date'])) : '—';
         $r['formatted_released_at'] = !empty($relRaw) ? date('M d, Y • h:i A', strtotime($relRaw)) : null;
         $r['formatted_actual_return'] = !empty($r['actual_return_date']) ? date('M d, Y • h:i A', strtotime($r['actual_return_date'])) : null;
+        if (($r['status'] ?? '') === 'Cancelled') {
+            if (($r['faculty_approval_status'] ?? '') === '') {
+                $r['faculty_approval_status'] = 'Cancelled';
+            }
+            if (($r['custodian_approval_status'] ?? '') === '') {
+                $r['custodian_approval_status'] = 'Cancelled';
+            }
+        }
         $r['status_badge_html'] = statusBadge($r['status']);
         $r['faculty_badge_html'] = statusBadge($r['faculty_approval_status']);
         $r['custodian_badge_html'] = statusBadge($r['custodian_approval_status']);

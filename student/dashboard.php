@@ -44,7 +44,8 @@ if ($pdo) {
     $reqStmt = $pdo->prepare("
         SELECT br.*, 
                u.full_name as user_name, u.school_id, u.role as user_role,
-               e.name as equipment_name, e.code as eq_code
+               e.name as equipment_name, e.code as eq_code,
+               COALESCE((SELECT dlr.penalty_status FROM damage_loss_records dlr WHERE dlr.borrowing_request_id = br.id ORDER BY dlr.id DESC LIMIT 1), br.penalty_status) AS penalty_status
         FROM borrowing_requests br
         JOIN users u ON br.user_id = u.id
         JOIN equipment e ON br.equipment_id = e.id
@@ -82,13 +83,18 @@ if ($pdo) {
         $myPenalties = [];
     }
 
-    // If faculty, check pending endorsements
-    if ($user['role'] === 'faculty') {
-        $pendingFacultyApprovals = (int)$pdo->query("
+    // If faculty, check pending endorsements assigned to this instructor
+    $facDashId = (int)($user['id'] ?? 0);
+    if ($user['role'] === 'faculty' && $facDashId > 0) {
+        $pendFacStmt = $pdo->prepare("
             SELECT COUNT(*) 
             FROM borrowing_requests 
-            WHERE faculty_approval_status = 'Pending'
-        ")->fetchColumn();
+            WHERE status = 'Faculty Approval'
+              AND faculty_approval_status = 'Pending'
+              AND (faculty_id = ? OR faculty_id IS NULL)
+        ");
+        $pendFacStmt->execute([$facDashId]);
+        $pendingFacultyApprovals = (int)$pendFacStmt->fetchColumn();
     }
 }
 

@@ -48,61 +48,111 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     $facName = !empty($facUser['name']) ? $facUser['name'] : ($facUser['full_name'] ?? 'Faculty Instructor');
 
-    if ($pdo && $reqData) {
-        if ($act === 'approve') {
-            $pdo->prepare("
+    if ($pdo) {
+        if (!$reqData) {
+            $message = "Borrowing request not found.";
+            $msgType = 'warning';
+        } elseif ($facId <= 0) {
+            $message = "Unable to verify your faculty account identity.";
+            $msgType = 'warning';
+        } elseif (($reqData['status'] ?? '') !== 'Faculty Approval' || ($reqData['faculty_approval_status'] ?? '') !== 'Pending') {
+            $message = "Request " . $reqData['request_code'] . " is no longer awaiting faculty endorsement (current status: " . ($reqData['status'] ?? 'Unknown') . ").";
+            $msgType = 'warning';
+        } elseif (!empty($reqData['faculty_id']) && (int)$reqData['faculty_id'] !== $facId) {
+            $message = "Access denied: Request " . $reqData['request_code'] . " is assigned to another faculty instructor.";
+            $msgType = 'warning';
+        } elseif ($act === 'approve') {
+            $upd = $pdo->prepare("
                 UPDATE borrowing_requests 
                 SET faculty_approval_status = 'Approved', 
                     faculty_id = ?, 
                     faculty_remarks = ?, 
                     status = 'Pending', 
                     faculty_approval_date = NOW() 
-                WHERE id = ?
-            ")->execute([$facId ?: null, $remarks, $reqId]);
+                WHERE id = ? 
+                  AND status = 'Faculty Approval' 
+                  AND faculty_approval_status = 'Pending' 
+                  AND (faculty_id = ? OR faculty_id IS NULL)
+            ");
+            $upd->execute([$facId, $remarks, $reqId, $facId]);
 
-            $message = "Request " . $reqData['request_code'] . " endorsed successfully and forwarded to the Property Custodian.";
-            $msgType = 'success';
+            if ($upd->rowCount() > 0) {
+                $message = "Request " . $reqData['request_code'] . " endorsed successfully and forwarded to the Property Custodian.";
+                $msgType = 'success';
 
-            createNotification(
-                $pdo,
-                (int)$reqData['user_id'],
-                "Request Endorsed: " . $reqData['request_code'],
-                "Your request for " . $reqData['equipment_name'] . " was endorsed by " . $facName . " (" . $remarks . ") and forwarded to the custodian.",
-                'faculty_approved',
-                $reqId
-            );
-            notifyCustodians(
-                $pdo,
-                "Request Endorsed: " . $reqData['request_code'],
-                $facName . " endorsed request from " . $reqData['user_name'] . " for " . $reqData['equipment_name'] . ". Ready for custodian verification.",
-                'custodian_pending',
-                $reqId
-            );
+                createNotification(
+                    $pdo,
+                    (int)$reqData['user_id'],
+                    "Request Endorsed: " . $reqData['request_code'],
+                    "Your request for " . $reqData['equipment_name'] . " was endorsed by " . $facName . " (" . $remarks . ") and forwarded to the custodian.",
+                    'faculty_approved',
+                    $reqId
+                );
+                notifyCustodians(
+                    $pdo,
+                    "Request Endorsed: " . $reqData['request_code'],
+                    $facName . " endorsed request from " . $reqData['user_name'] . " for " . $reqData['equipment_name'] . ". Ready for custodian verification.",
+                    'custodian_pending',
+                    $reqId
+                );
+                recordAuditLog(
+                    $pdo,
+                    $facUser,
+                    'approval',
+                    'FACULTY_APPROVE',
+                    'borrowing_request',
+                    $reqId,
+                    $reqData['request_code'],
+                    'Endorsed ' . $reqData['equipment_name'] . ' for ' . $reqData['user_name'] . ' (' . $remarks . ')'
+                );
+            } else {
+                $message = "Request " . $reqData['request_code'] . " was already processed or reassigned.";
+                $msgType = 'warning';
+            }
         } elseif ($act === 'reject') {
-            $pdo->prepare("
+            $upd = $pdo->prepare("
                 UPDATE borrowing_requests 
                 SET faculty_approval_status = 'Rejected', 
                     faculty_id = ?, 
                     faculty_remarks = ?, 
                     status = 'Rejected', 
                     faculty_approval_date = NOW() 
-                WHERE id = ?
-            ")->execute([$facId ?: null, $remarks, $reqId]);
+                WHERE id = ? 
+                  AND status = 'Faculty Approval' 
+                  AND faculty_approval_status = 'Pending' 
+                  AND (faculty_id = ? OR faculty_id IS NULL)
+            ");
+            $upd->execute([$facId, $remarks, $reqId, $facId]);
 
-            $message = "Request " . $reqData['request_code'] . " has been marked as Rejected.";
-            $msgType = 'warning';
+            if ($upd->rowCount() > 0) {
+                $message = "Request " . $reqData['request_code'] . " has been marked as Rejected.";
+                $msgType = 'warning';
 
-            createNotification(
-                $pdo,
-                (int)$reqData['user_id'],
-                "Request Not Endorsed: " . $reqData['request_code'],
-                "Your request for " . $reqData['equipment_name'] . " was not endorsed by " . $facName . ". Remarks: " . $remarks,
-                'faculty_rejected',
-                $reqId
-            );
+                createNotification(
+                    $pdo,
+                    (int)$reqData['user_id'],
+                    "Request Not Endorsed: " . $reqData['request_code'],
+                    "Your request for " . $reqData['equipment_name'] . " was not endorsed by " . $facName . ". Remarks: " . $remarks,
+                    'faculty_rejected',
+                    $reqId
+                );
 
-            // Dispatch rejection email
-            notifyBorrowRequestDecision($pdo, $reqId, 'Rejected', $remarks);
+                // Dispatch rejection email
+                notifyBorrowRequestDecision($pdo, $reqId, 'Rejected', $remarks);
+                recordAuditLog(
+                    $pdo,
+                    $facUser,
+                    'approval',
+                    'FACULTY_REJECT',
+                    'borrowing_request',
+                    $reqId,
+                    $reqData['request_code'],
+                    'Declined ' . $reqData['equipment_name'] . ' for ' . $reqData['user_name'] . ' (' . $remarks . ')'
+                );
+            } else {
+                $message = "Request " . $reqData['request_code'] . " was already processed or reassigned.";
+                $msgType = 'warning';
+            }
         }
     }
 }
@@ -111,7 +161,7 @@ $pending = [];
 $history = [];
 
 if ($pdo) {
-    $stmtPend = $pdo->query("
+    $stmtPend = $pdo->prepare("
         SELECT br.*, 
                u.full_name as user_name, u.school_id, u.department, u.year_level, u.section, u.phone,
                e.name as equipment_name, e.code as equipment_code, e.image_path as equipment_image, e.category as equipment_category,
@@ -120,12 +170,15 @@ if ($pdo) {
         JOIN users u ON br.user_id = u.id
         JOIN equipment e ON br.equipment_id = e.id
         LEFT JOIN users uf ON br.faculty_id = uf.id
-        WHERE br.faculty_approval_status = 'Pending'
+        WHERE br.status = 'Faculty Approval'
+          AND br.faculty_approval_status = 'Pending'
+          AND (br.faculty_id = ? OR br.faculty_id IS NULL)
         ORDER BY br.created_at ASC
     ");
+    $stmtPend->execute([$facId]);
     $pending = $stmtPend->fetchAll();
 
-    $stmtHist = $pdo->query("
+    $stmtHist = $pdo->prepare("
         SELECT br.*, 
                u.full_name as user_name, u.school_id, u.department, u.year_level, u.section, u.phone,
                e.name as equipment_name, e.code as equipment_code, e.image_path as equipment_image, e.category as equipment_category,
@@ -135,9 +188,11 @@ if ($pdo) {
         JOIN equipment e ON br.equipment_id = e.id
         LEFT JOIN users uf ON br.faculty_id = uf.id
         WHERE br.faculty_approval_status IN ('Approved', 'Rejected')
+          AND br.faculty_id = ?
         ORDER BY COALESCE(br.faculty_approval_date, br.created_at) DESC
         LIMIT 100
     ");
+    $stmtHist->execute([$facId]);
     $history = $stmtHist->fetchAll();
 }
 

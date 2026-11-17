@@ -353,18 +353,21 @@
 
   .ov-tabs {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     border-bottom: 1px solid #E2E8F0;
   }
   .ov-tab-btn {
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
-    padding: 6px 4px;
-    font-size: 11.5px;
+    padding: 6px 2px;
+    font-size: 10.5px;
     font-weight: 600;
     color: #64748B;
     cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     transition: color 0.15s ease, border-color 0.15s ease;
   }
   .ov-tab-btn.active {
@@ -424,6 +427,65 @@
     background: #E2E8F0;
     padding: 1px 6px;
     border-radius: 999px;
+  }
+
+  /* System Audit Trail Card */
+  .ov-audit-card { padding: 14px 16px; }
+  .ov-audit-filters {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .ov-audit-pill {
+    border: 1px solid #E2E8F0;
+    background: #F8FAFC;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .ov-audit-pill:hover { border-color: #CBD5E1; color: #080C16; }
+  .ov-audit-pill.active { background: #152B52; border-color: #152B52; color: #ffffff; }
+  .ov-audit-wrap {
+    width: 100%;
+    max-height: 290px;
+    overflow: auto;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+  }
+  .ov-audit-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    text-align: left;
+  }
+  .ov-audit-table thead th {
+    position: sticky;
+    top: 0;
+    background: #F8FAFC;
+    color: #64748B;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 8px 11px;
+    border-bottom: 1px solid #E2E8F0;
+    z-index: 1;
+  }
+  .ov-audit-table tbody td {
+    padding: 8px 11px;
+    border-bottom: 1px solid #F1F5F9;
+    vertical-align: middle;
+  }
+  .ov-audit-table tbody tr:last-child td { border-bottom: none; }
+  .ov-audit-table tbody tr:hover { background: #FAFBFC; }
+  .ov-audit-mono {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
   }
 
   @media (max-width: 1120px) {

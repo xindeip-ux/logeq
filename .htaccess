@@ -10,7 +10,7 @@ Options -Indexes
 </IfModule>
 
 # Block direct public download of sensitive/non-web files
-<FilesMatch "(?i)(\.(sql|log|md|docx|py|sh|env|yml|yaml|txt|dockerignore)|^Dockerfile)$">
+<FilesMatch "(?i)(\.(sql|log|md|docx|py|sh|vbs|env|yml|yaml|txt|dockerignore)|^Dockerfile)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

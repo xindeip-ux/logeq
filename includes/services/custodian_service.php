@@ -32,6 +32,14 @@ function normalizeCustodianPenaltyEnum(string $rawPenalty, string $fallback = 'N
     return $fallback;
 }
 
+/**
+ * Validates equipment condition against an explicit whitelist, returning null when invalid.
+ */
+function validateCustodianCondition(?string $raw, array $allowed): ?string {
+    $val = trim((string)($raw ?? ''));
+    return in_array($val, $allowed, true) ? $val : null;
+}
+
 function resolveCustodianPenaltyAction(string $rawAction, string $otherAction): string {
     $resolved = ($rawAction === 'Others' && trim($otherAction) !== '') ? trim($otherAction) : trim($rawAction);
     return $resolved !== '' ? $resolved : 'Warning / First Offense Notice';
@@ -70,6 +78,29 @@ function recordCustodianDamageLossIncident(
     return $recordCode;
 }
 
+/**
+ * Logs equipment stock or condition movements to inventory_logs during release and return transactions.
+ */
+function recordEquipmentInventoryLog(PDO $pdo, int $equipmentId, string $actionType, int $qtyChanged, string $notes, int $performedBy): void {
+    try {
+        $qStmt = $pdo->prepare('SELECT available_quantity FROM equipment WHERE id = ?');
+        $qStmt->execute([$equipmentId]);
+        $newQty = (int)$qStmt->fetchColumn();
+        if ($actionType === 'Stock Out') {
+            $prevQty = $newQty + $qtyChanged;
+        } elseif ($actionType === 'Stock In') {
+            $prevQty = max(0, $newQty - $qtyChanged);
+        } else {
+            $prevQty = $newQty;
+            $qtyChanged = 0;
+        }
+        $logStmt = $pdo->prepare('INSERT INTO inventory_logs (equipment_id, action_type, quantity_changed, previous_quantity, new_quantity, notes, performed_by) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $logStmt->execute([$equipmentId, $actionType, $qtyChanged, $prevQty, $newQty, $notes, $performedBy]);
+    } catch (Exception $e) {
+        error_log('[LOGEQ Inventory Log Error] ' . $e->getMessage());
+    }
+}
+
 function processWalkinBorrowAction(PDO $pdo, array $currentUser, array $post): array {
     $borrowerId = (int)($post['borrower_id'] ?? 0);
     $equipmentId = (int)($post['equipment_id'] ?? 0);
@@ -79,7 +110,7 @@ function processWalkinBorrowAction(PDO $pdo, array $currentUser, array $post): a
     $durationHours = max(1, (int)($post['duration_hours'] ?? 2));
     $purpose = trim($post['purpose'] ?? 'Classroom/Laboratory Session');
     $serial = trim($post['released_serial'] ?? '');
-    $condition = $post['condition_before'] ?? 'Good';
+    $condition = validateCustodianCondition($post['condition_before'] ?? 'Good', ['Good', 'Minor Damage', 'Major Damage']) ?? 'Good';
 
     if (!$borrowerId || !$equipmentId) {
         return ['', 'Please select both a registered borrower and an available item.'];
@@ -96,13 +127,19 @@ function processWalkinBorrowAction(PDO $pdo, array $currentUser, array $post): a
     $eStmt->execute([$equipmentId]);
     $eq = $eStmt->fetch();
 
-    $needsFacAuth = $borrower && strtolower($borrower['role']) === 'student' && stripos((string)($eq['restriction'] ?? ''), 'Faculty') !== false;
+    $sysCfg = getSystemSettings($pdo);
+    $enforceFaculty = (($sysCfg['enforce_faculty_approval'] ?? '1') === '1');
+    $needsFacAuth = $enforceFaculty && $borrower && strtolower($borrower['role']) === 'student' && stripos((string)($eq['restriction'] ?? ''), 'Faculty') !== false;
 
     if (!$borrower || $borrower['status'] !== 'active') {
         return ['', 'The selected borrower is not active or does not exist.'];
     }
     if (!$eq) {
         return ['', 'The selected equipment was not found.'];
+    }
+    $policyErr = validateBorrowPolicyRules($pdo, $borrowerId, time(), time() + ($durationHours * 3600), true);
+    if ($policyErr !== '') {
+        return ['', $policyErr];
     }
     if ((int)$eq['available_quantity'] < $quantity) {
         return ['', 'Insufficient available quantity for ' . $eq['name'] . '. Available: ' . $eq['available_quantity']];
@@ -149,6 +186,15 @@ function processWalkinBorrowAction(PDO $pdo, array $currentUser, array $post): a
             throw new Exception('Insufficient stock available for this equipment. It may have just been checked out by another transaction.');
         }
 
+        recordEquipmentInventoryLog(
+            $pdo,
+            $equipmentId,
+            'Stock Out',
+            $quantity,
+            'Walk-in checkout (' . $code . ') to ' . $borrower['full_name'] . ' (' . $room . ')',
+            (int)($currentUser['id'] ?? 1)
+        );
+
         $pdo->commit();
 
         createNotification(
@@ -172,12 +218,13 @@ function processWalkinBorrowAction(PDO $pdo, array $currentUser, array $post): a
         }
 
         notifyEquipmentReleased($pdo, $newReqId);
+        recordAuditLog($pdo, $currentUser, 'release', 'WALKIN_CHECKOUT', 'borrowing_request', $newReqId, $code, 'Walk-in checkout: ' . $quantity . 'x ' . $eq['name'] . ' to ' . $borrower['full_name'] . ' (' . $room . ')');
         return ['Temporary walk-in checkout completed for ' . $borrower['full_name'] . ' (' . $code . '). Expected return in ' . $durationHours . ' hour(s).', ''];
     } catch (Exception $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        return ['', 'Failed to process walk-in checkout: ' . $e->getMessage()];
+        return ['', formatSafeError($e, 'Failed to process walk-in checkout')];
     }
 }
 
@@ -211,6 +258,7 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
             $reqId
         );
         notifyBorrowRequestDecision($pdo, $reqId, 'Approved', 'Ready for physical release at Custodian Desk');
+        recordAuditLog($pdo, $currentUser, 'approval', 'CUSTODIAN_APPROVE', 'borrowing_request', $reqId, $req['request_code'], 'Approved ' . $req['equipment_name'] . ' for ' . $req['user_name']);
         return ['Request approved. It is now ready for physical release.', ''];
     }
 
@@ -227,11 +275,15 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
             $reqId
         );
         notifyBorrowRequestDecision($pdo, $reqId, 'Rejected', $remarks);
+        recordAuditLog($pdo, $currentUser, 'approval', 'CUSTODIAN_REJECT', 'borrowing_request', $reqId, $req['request_code'], 'Rejected ' . $req['equipment_name'] . ' for ' . $req['user_name'] . ($remarks !== '' ? ' (' . $remarks . ')' : ''));
         return ['Request rejected.', ''];
     }
 
     if ($action === 'release' && $req['status'] === 'Approved') {
-        $condition = $_POST['condition_before'] ?? 'Good';
+        $condition = validateCustodianCondition($_POST['condition_before'] ?? 'Good', ['Good', 'Minor Damage', 'Major Damage']);
+        if ($condition === null) {
+            return ['', 'Invalid release condition selected.'];
+        }
         $serial = trim($_POST['released_serial'] ?? '');
         $notes = trim($_POST['inspection_notes'] ?? '');
 
@@ -245,6 +297,14 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
 
             $pdo->prepare("UPDATE borrowing_requests SET status = 'Borrowed', borrow_date = NOW(), condition_before = ?, released_serial = ?, custodian_remarks = ?, released_by = ?, released_at = NOW() WHERE id = ?")
                 ->execute([$condition, $serial, $notes, $currentUser['id'], $reqId]);
+            recordEquipmentInventoryLog(
+                $pdo,
+                (int)$req['equipment_id'],
+                'Stock Out',
+                (int)$req['quantity'],
+                'Released (' . $req['request_code'] . ') to ' . $req['user_name'] . ($serial !== '' ? ' | SN: ' . $serial : ''),
+                (int)($currentUser['id'] ?? 1)
+            );
             $pdo->commit();
 
             $formattedDue = date('M j, Y g:i A', strtotime($req['expected_return_date']));
@@ -258,18 +318,22 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
                 $reqId
             );
             notifyEquipmentReleased($pdo, $reqId);
+            recordAuditLog($pdo, $currentUser, 'release', 'EQUIPMENT_RELEASE', 'borrowing_request', $reqId, $req['request_code'], 'Released ' . $req['quantity'] . 'x ' . $req['equipment_name'] . ' (SN: ' . $serialText . ') to ' . $req['user_name']);
             return ['Equipment successfully verified and released to borrower.', ''];
         } catch (Exception $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            return ['', 'Failed to release equipment: ' . $e->getMessage()];
+            return ['', formatSafeError($e, 'Failed to release equipment')];
         }
     }
 
     if ($action === 'return' && ($req['status'] === 'Borrowed' || $req['status'] === 'Overdue')) {
         ensurePenaltySchema($pdo);
-        $condition = $_POST['condition_after'] ?? 'Good';
+        $condition = validateCustodianCondition($_POST['condition_after'] ?? 'Good', ['Good', 'Minor Damage', 'Major Damage', 'Lost']);
+        if ($condition === null) {
+            return ['', 'Invalid return condition selected.'];
+        }
         $rawPenalty = $_POST['penalty_status'] ?? ($condition === 'Good' ? 'No Penalty' : 'Pending Assessment');
         $penaltyAction = resolveCustodianPenaltyAction($_POST['penalty_action'] ?? 'Warning / First Offense Notice', $_POST['penalty_action_other'] ?? '');
         $damageDescription = trim($_POST['damage_description'] ?? '');
@@ -291,6 +355,23 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
             if ($condition === 'Good' || $condition === 'Minor Damage') {
                 $pdo->prepare("UPDATE equipment SET available_quantity = available_quantity + ? WHERE id = ?")
                     ->execute([$req['quantity'], $req['equipment_id']]);
+                recordEquipmentInventoryLog(
+                    $pdo,
+                    (int)$req['equipment_id'],
+                    'Stock In',
+                    (int)$req['quantity'],
+                    'Returned (' . $req['request_code'] . ') by ' . $req['user_name'] . ' | Condition: ' . $condition,
+                    (int)($currentUser['id'] ?? 1)
+                );
+            } else {
+                recordEquipmentInventoryLog(
+                    $pdo,
+                    (int)$req['equipment_id'],
+                    'Condition Update',
+                    0,
+                    'Returned (' . $req['request_code'] . ') by ' . $req['user_name'] . ' | Condition: ' . $condition . ' (stock held)',
+                    (int)($currentUser['id'] ?? 1)
+                );
             }
 
             if ($condition !== 'Good' || $penaltyEnum !== 'No Penalty') {
@@ -316,6 +397,7 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
                 $reqId
             );
             notifyEquipmentReturned($pdo, $reqId);
+            recordAuditLog($pdo, $currentUser, 'release', 'EQUIPMENT_RETURN', 'borrowing_request', $reqId, $req['request_code'], 'Returned ' . $req['equipment_name'] . ' by ' . $req['user_name'] . ' | Condition: ' . $condition . ' | Penalty: ' . $penaltyEnum);
 
             if ($condition !== 'Good' || $penaltyEnum !== 'No Penalty') {
                 $dmgTitle = 'Damage/Loss Recorded: ' . $req['request_code'];
@@ -329,7 +411,7 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            return ['', 'Failed to return equipment: ' . $e->getMessage()];
+            return ['', formatSafeError($e, 'Failed to return equipment')];
         }
     }
 
@@ -345,6 +427,14 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
 
             $pdo->prepare("UPDATE equipment SET available_quantity = available_quantity + ? WHERE id = ?")
                 ->execute([(int)$req['quantity'], $req['equipment_id']]);
+            recordEquipmentInventoryLog(
+                $pdo,
+                (int)$req['equipment_id'],
+                'Stock In',
+                (int)$req['quantity'],
+                'Quick return (' . $req['request_code'] . ') by ' . $req['user_name'] . ' | Condition: Good',
+                (int)($currentUser['id'] ?? 1)
+            );
 
             $pdo->commit();
 
@@ -357,12 +447,13 @@ function handleCustodianBorrowingPost(?PDO $pdo, array $currentUser): array {
                 $reqId
             );
             notifyEquipmentReturned($pdo, $reqId);
+            recordAuditLog($pdo, $currentUser, 'release', 'EQUIPMENT_RETURN', 'borrowing_request', $reqId, $req['request_code'], 'Quick return: ' . $req['equipment_name'] . ' by ' . $req['user_name'] . ' (Good)');
             return ['Quick return confirmed: ' . $req['equipment_name'] . ' (' . $req['request_code'] . ') returned in Good condition.', ''];
         } catch (Exception $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            return ['', 'Failed to process quick return: ' . $e->getMessage()];
+            return ['', formatSafeError($e, 'Failed to process quick return')];
         }
     }
 
@@ -495,10 +586,9 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
             $pdo->prepare("
                 UPDATE borrowing_requests
                 SET penalty_status = ?,
-                    damage_description = COALESCE(damage_description, ?),
-                    damage_remarks = COALESCE(damage_remarks, ?)
+                    damage_description = COALESCE(damage_description, ?)
                 WHERE id = ?
-            ")->execute([$penaltyStatus, $violationType . ': ' . $description, $penaltyAction, $reqId]);
+            ")->execute([$penaltyStatus, $violationType . ': ' . $description, $reqId]);
 
             createNotification(
                 $pdo,
@@ -520,6 +610,7 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
             }
 
             $pdo->commit();
+            recordAuditLog($pdo, $currentUser, 'penalty', 'PENALTY_ADD', 'damage_loss_record', $reqId, $recordCode . ' (' . $reqRow['request_code'] . ')', $violationType . ' | ' . $penaltyAction . ' | Status: ' . $penaltyStatus);
             header('Location: overdue.php?view=penalties&msg=' . urlencode("Penalty record $recordCode successfully added for " . $reqRow['user_name'] . '.'));
             exit;
         } catch (Exception $e) {
@@ -527,7 +618,7 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
                 $pdo->rollBack();
             }
             $activeView = 'penalties';
-            return ['', 'Failed to add penalty record: ' . $e->getMessage()];
+            return ['', formatSafeError($e, 'Failed to add penalty record')];
         }
     }
 
@@ -600,6 +691,7 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
             );
 
             $pdo->commit();
+            recordAuditLog($pdo, $currentUser, 'penalty', 'PENALTY_UPDATE', 'damage_loss_record', $recordId, $recRow['record_code'] . ' (' . $recRow['request_code'] . ')', 'Updated to ' . $penaltyStatus . ' (' . $penaltyAction . ')');
             header('Location: overdue.php?view=penalties&msg=' . urlencode('Penalty record ' . $recRow['record_code'] . " updated to '$penaltyStatus'."));
             exit;
         } catch (Exception $e) {
@@ -607,7 +699,7 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
                 $pdo->rollBack();
             }
             $activeView = 'penalties';
-            return ['', 'Failed to update penalty record: ' . $e->getMessage()];
+            return ['', formatSafeError($e, 'Failed to update penalty record')];
         }
     }
 
@@ -621,7 +713,7 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
         if ($reqId > 0) {
             try {
                 $stmtR = $pdo->prepare("
-                    SELECT br.*, e.name AS equipment_name, u.full_name AS user_name
+                    SELECT br.*, e.name AS equipment_name, u.full_name AS user_name, u.email AS user_email
                     FROM borrowing_requests br
                     JOIN equipment e ON br.equipment_id = e.id
                     JOIN users u ON br.user_id = u.id
@@ -638,12 +730,18 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
                         'overdue',
                         $reqId
                     );
+                    $emailSent = notifyOverdueAlarmEmail($pdo, $reqId, 'overdue');
                     $remOk = true;
-                    $remMsg = 'Overdue reminder sent to ' . $rRow['user_name'] . ' (' . $rRow['request_code'] . ').';
+                    if ($emailSent) {
+                        $emailNote = !empty($rRow['user_email']) ? (' (' . $rRow['user_email'] . ')') : '';
+                        $remMsg = 'Overdue reminder and email notification sent to ' . $rRow['user_name'] . $emailNote . '.';
+                    } else {
+                        $remMsg = 'In-app overdue reminder sent to ' . $rRow['user_name'] . ' (' . $rRow['request_code'] . '), but email delivery could not be completed.';
+                    }
                 }
             } catch (Exception $e) {
                 $remOk = false;
-                $remMsg = 'Failed to send reminder: ' . $e->getMessage();
+                $remMsg = formatSafeError($e, 'Failed to send reminder');
             }
         }
 
@@ -667,9 +765,9 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
         $retMsg = 'Unable to process overdue return.';
         $retType = 'standard';
 
-        $condition = trim($_POST['condition_after'] ?? 'Good');
-        if (!in_array($condition, ['Good', 'Minor Damage', 'Major Damage', 'Lost'], true)) {
-            $condition = 'Good';
+        $condition = validateCustodianCondition($_POST['condition_after'] ?? 'Good', ['Good', 'Minor Damage', 'Major Damage', 'Lost']);
+        if ($condition === null) {
+            $retMsg = 'Invalid return condition selected.';
         }
         $penaltyStatus = trim($_POST['penalty_status'] ?? ($condition === 'Good' ? 'No Penalty' : 'Pending Assessment'));
         if (!in_array($penaltyStatus, $validStatuses, true)) {
@@ -678,7 +776,7 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
         $penaltyAction = resolveCustodianPenaltyAction($_POST['penalty_action'] ?? 'Warning / First Offense Notice', '');
         $damageRemarks = trim($_POST['damage_remarks'] ?? '');
 
-        if ($reqId > 0) {
+        if ($reqId > 0 && $condition !== null) {
             try {
                 $stmtR = $pdo->prepare("
                     SELECT br.*, e.name AS equipment_name, u.full_name AS user_name
@@ -719,6 +817,23 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
                 if ($condition === 'Good' || $condition === 'Minor Damage') {
                     $pdo->prepare('UPDATE equipment SET available_quantity = available_quantity + ? WHERE id = ?')
                         ->execute([(int)$reqRow['quantity'], (int)$reqRow['equipment_id']]);
+                    recordEquipmentInventoryLog(
+                        $pdo,
+                        (int)$reqRow['equipment_id'],
+                        'Stock In',
+                        (int)$reqRow['quantity'],
+                        'Overdue return (' . $reqRow['request_code'] . ') by ' . $reqRow['user_name'] . ' | Condition: ' . $condition,
+                        (int)($currentUser['id'] ?? 1)
+                    );
+                } else {
+                    recordEquipmentInventoryLog(
+                        $pdo,
+                        (int)$reqRow['equipment_id'],
+                        'Condition Update',
+                        0,
+                        'Overdue return (' . $reqRow['request_code'] . ') by ' . $reqRow['user_name'] . ' | Condition: ' . $condition . ' (stock held)',
+                        (int)($currentUser['id'] ?? 1)
+                    );
                 }
 
                 if ($condition !== 'Good' || $penaltyStatus !== 'No Penalty') {
@@ -753,12 +868,13 @@ function handleOverduePenaltyPost(?PDO $pdo, array $currentUser, string &$active
 
                 $retOk = true;
                 $retMsg = 'Return confirmed for ' . $reqRow['equipment_name'] . ' (' . $reqRow['request_code'] . ').';
+                recordAuditLog($pdo, $currentUser, 'release', 'EQUIPMENT_RETURN', 'borrowing_request', $reqId, $reqRow['request_code'], 'Overdue return: ' . $reqRow['equipment_name'] . ' by ' . $reqRow['user_name'] . ' | Condition: ' . $condition . ' | Penalty: ' . $penaltyStatus);
             } catch (Exception $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
                 $retOk = false;
-                $retMsg = 'Failed to process return: ' . $e->getMessage();
+                $retMsg = formatSafeError($e, 'Failed to process return');
             }
         }
 

@@ -16,6 +16,32 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
+-- Table structure for table `audit_logs`
+--
+
+DROP TABLE IF EXISTS `audit_logs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `audit_logs` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `actor_id` int(11) DEFAULT NULL,
+  `actor_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `actor_role` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `category` enum('approval','release','user','penalty','system') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'system',
+  `action` varchar(60) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `target_type` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `target_id` int(11) DEFAULT NULL,
+  `target_label` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `details` text COLLATE utf8mb4_unicode_ci,
+  `ip_address` varchar(45) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_cat_time` (`category`,`created_at`),
+  KEY `idx_audit_actor` (`actor_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `borrowing_requests`
 --
 
@@ -37,12 +63,12 @@ CREATE TABLE `borrowing_requests` (
   `actual_return_date` datetime DEFAULT NULL,
   `received_by` int(11) DEFAULT NULL,
   `status` enum('Pending','Faculty Approval','Approved','Rejected','Borrowed','Returned','Overdue','Cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Pending',
-  `faculty_approval_status` enum('Pending','Approved','Rejected','N/A') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'N/A',
+  `faculty_approval_status` enum('Pending','Approved','Rejected','N/A','Cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'N/A',
   `faculty_id` int(11) DEFAULT NULL,
   `faculty_remarks` text COLLATE utf8mb4_unicode_ci,
   `faculty_approval_date` datetime DEFAULT NULL,
   `custodian_id` int(11) DEFAULT NULL,
-  `custodian_approval_status` enum('Pending','Approved','Rejected') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Pending',
+  `custodian_approval_status` enum('Pending','Approved','Rejected','Cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Pending',
   `custodian_remarks` text COLLATE utf8mb4_unicode_ci,
   `custodian_approval_date` datetime DEFAULT NULL,
   `released_serial` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -79,7 +105,7 @@ CREATE TABLE `borrowing_requests` (
 
 LOCK TABLES `borrowing_requests` WRITE;
 /*!40000 ALTER TABLE `borrowing_requests` DISABLE KEYS */;
-INSERT INTO `borrowing_requests` VALUES (1,'TXN-20261110-7678','temporary',16,3,1,'Classroom & Laboratory Session','CL - 1','2026-11-10 14:53:38','2026-11-10 14:53:38','2026-11-10 15:53:38','2026-11-10 14:56:47',20,'Returned','Approved',19,'Walk-in counter checkout: Student instructed/authorized by supervising faculty.','2026-11-10 14:53:38',20,'Approved',NULL,'2026-11-10 14:53:38','08765',20,'2026-11-10 14:53:38','Good','Good',NULL,NULL,'No Penalty',1,'2026-11-10 06:53:38'),(2,'TXN-20261110-9970','temporary',17,2,1,'Classroom & Laboratory Session','CL - 1','2026-11-10 15:20:37','2026-11-10 15:20:37','2026-11-10 16:20:37',NULL,NULL,'Overdue','N/A',NULL,NULL,NULL,20,'Approved',NULL,'2026-11-10 15:20:37','12345',20,'2026-11-10 15:20:37','Good',NULL,NULL,NULL,'No Penalty',1,'2026-11-10 07:20:37'),(3,'TXN-20261110-3753','temporary',17,3,1,'Classroom & Laboratory Session','AVR','2026-11-10 16:42:43','2026-11-10 16:42:43','2026-11-10 17:42:43',NULL,NULL,'Overdue','Approved',19,'Walk-in counter checkout: Student instructed/authorized by supervising faculty.','2026-11-10 16:42:43',20,'Approved',NULL,'2026-11-10 16:42:43','KY - 001',20,'2026-11-10 16:42:43','Good',NULL,'Late Return / Overdue Violation: Overdue','Warning / First Offense Notice','Pending Assessment',1,'2026-11-10 08:42:43'),(4,'TXN-20261114-7943','standard',19,4,1,'Laboratory Activity','CL - 2','2026-11-14 18:24:05','2026-11-14 11:24:05','2026-11-14 17:00:00',NULL,NULL,'Pending','N/A',NULL,NULL,NULL,NULL,'Pending',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'No Penalty',1,'2026-11-14 10:24:05'),(5,'TXN-20261114-8090','standard',16,1,1,'Thesis / Capstone Research','AVR','2026-11-14 18:25:52','2026-11-14 11:25:52','2026-11-14 19:00:00',NULL,NULL,'Cancelled','',19,NULL,NULL,NULL,'',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'No Penalty',1,'2026-11-14 10:25:52');
+INSERT INTO `borrowing_requests` VALUES (1,'TXN-20261110-7678','temporary',16,3,1,'Classroom & Laboratory Session','CL - 1','2026-11-10 14:53:38','2026-11-10 14:53:38','2026-11-10 15:53:38','2026-11-10 14:56:47',20,'Returned','Approved',19,'Walk-in counter checkout: Student instructed/authorized by supervising faculty.','2026-11-10 14:53:38',20,'Approved',NULL,'2026-11-10 14:53:38','08765',20,'2026-11-10 14:53:38','Good','Good',NULL,NULL,'No Penalty',1,'2026-11-10 06:53:38'),(2,'TXN-20261110-9970','temporary',17,2,1,'Classroom & Laboratory Session','CL - 1','2026-11-10 15:20:37','2026-11-10 15:20:37','2026-11-10 16:20:37',NULL,NULL,'Overdue','N/A',NULL,NULL,NULL,20,'Approved',NULL,'2026-11-10 15:20:37','12345',20,'2026-11-10 15:20:37','Good',NULL,NULL,NULL,'No Penalty',1,'2026-11-10 07:20:37'),(3,'TXN-20261110-3753','temporary',17,3,1,'Classroom & Laboratory Session','AVR','2026-11-10 16:42:43','2026-11-10 16:42:43','2026-11-10 17:42:43',NULL,NULL,'Overdue','Approved',19,'Walk-in counter checkout: Student instructed/authorized by supervising faculty.','2026-11-10 16:42:43',20,'Approved',NULL,'2026-11-10 16:42:43','KY - 001',20,'2026-11-10 16:42:43','Good',NULL,'Late Return / Overdue Violation: Overdue',NULL,'Pending Assessment',1,'2026-11-10 08:42:43'),(4,'TXN-20261114-7943','standard',19,4,1,'Laboratory Activity','CL - 2','2026-11-14 18:24:05','2026-11-14 11:24:05','2026-11-14 17:00:00',NULL,NULL,'Pending','N/A',NULL,NULL,NULL,NULL,'Pending',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'No Penalty',1,'2026-11-14 10:24:05'),(5,'TXN-20261114-8090','standard',16,1,1,'Thesis / Capstone Research','AVR','2026-11-14 18:25:52','2026-11-14 11:25:52','2026-11-14 19:00:00',NULL,NULL,'Cancelled','Cancelled',19,NULL,NULL,NULL,'Cancelled',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'No Penalty',1,'2026-11-14 10:25:52');
 /*!40000 ALTER TABLE `borrowing_requests` ENABLE KEYS */;
 UNLOCK TABLES;
 

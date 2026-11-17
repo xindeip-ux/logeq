@@ -363,11 +363,25 @@
             Duration Limit <span style="color:#ef4444;">*</span>
           </label>
           <select name="duration_hours" class="form-control" required style="font-size:13px;">
-            <option value="1">1 Hour (Short session)</option>
-            <option value="2" selected>2 Hours (Standard Class)</option>
-            <option value="3">3 Hours (Laboratory)</option>
-            <option value="4">4 Hours (Half Day)</option>
-            <option value="8">8 Hours (Full Day)</option>
+            <?php
+              $wkCap = max(1, (int)($walkinMaxHours ?? 4));
+              $wkPresets = [
+                  1 => '1 Hour (Short session)',
+                  2 => '2 Hours (Standard Class)',
+                  3 => '3 Hours (Laboratory)',
+                  4 => '4 Hours (Half Day)',
+                  8 => '8 Hours (Full Day)',
+              ];
+              if (!isset($wkPresets[$wkCap])) {
+                  $wkPresets[$wkCap] = $wkCap . ' Hour(s) (Max Policy)';
+                  ksort($wkPresets);
+              }
+              foreach ($wkPresets as $hrs => $lbl):
+                  if ($hrs > $wkCap) continue;
+                  $sel = ($hrs === min(2, $wkCap)) ? ' selected' : '';
+            ?>
+              <option value="<?= (int)$hrs ?>"<?= $sel ?>><?= e($lbl) ?></option>
+            <?php endforeach; ?>
           </select>
         </div>
         <div class="form-group" style="margin-bottom:0;">

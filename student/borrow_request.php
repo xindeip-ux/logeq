@@ -43,15 +43,15 @@ if (!$item || (int)$item['is_active'] === 0) {
 $submitted = false;
 $txCode = '';
 $formError = '';
-$needsFaculty = stripos($item['restriction'], 'Faculty') !== false;
+$sysCfg = getSystemSettings($pdo);
+$enforceFaculty = (($sysCfg['enforce_faculty_approval'] ?? '1') === '1');
+$needsFaculty = $enforceFaculty && (stripos($item['restriction'], 'Faculty') !== false);
 $facultyList = [];
 if ($pdo && $needsFaculty) {
     try {
         $facultyList = $pdo->query("SELECT id, full_name, department FROM users WHERE role = 'faculty' AND status = 'active' ORDER BY full_name ASC")->fetchAll();
     } catch (Exception $e) {}
 }
-
-$sysCfg = getSystemSettings($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireCsrfToken();
@@ -101,6 +101,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     
+    if (!$formError && $pdo) {
+        $formError = validateBorrowPolicyRules(
+            $pdo,
+            (int)$user['id'],
+            (int)strtotime($borrow_datetime),
+            (int)strtotime($expected_return_datetime),
+            false
+        );
+    }
+
     if (!$formError && $needsFaculty && $user['role'] === 'student') {
         if (!$faculty_id) {
             $formError = 'Faculty endorsement is required for this equipment. Please select an active instructor.';
@@ -165,7 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $formError = 'Failed to submit borrowing request due to a database error.';
             }
         } catch (Exception $e) {
-            $formError = 'Error generating transaction: ' . $e->getMessage();
+            $formError = formatSafeError($e, 'Failed to submit borrowing request. Please try again.');
         }
     }
 }

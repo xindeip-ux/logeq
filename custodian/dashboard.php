@@ -28,10 +28,13 @@ $categoryStats = [];
 $topDemandList = [];
 $maxCustBorrow = 1;
 $overdueWatchlist = [];
+$remindedWatchlist = [];
 $pendingWatchlist = [];
 $recentActivity = [];
 $lowStockList = [];
 $topEquipmentSearch = [];
+$lastSyncFile = __DIR__ . '/../logs/last_overdue_sync.txt';
+$lastAutoSyncTs = is_file($lastSyncFile) ? (int)@file_get_contents($lastSyncFile) : 0;
 
 if ($pdo) {
     ensurePenaltySchema($pdo);
@@ -129,7 +132,12 @@ if ($pdo) {
     // Campus Queue Watchlists
     $overdueWatchlist = $pdo->query("
         SELECT br.id, br.request_code, br.status, br.expected_return_date, br.room_destination,
-               u.full_name, u.school_id, e.name AS eq_name, e.code AS eq_code
+               u.full_name, u.school_id, e.name AS eq_name, e.code AS eq_code,
+               (SELECT MAX(n.created_at)
+                FROM notifications n
+                WHERE n.request_id = br.id
+                  AND n.user_id = br.user_id
+                  AND n.type IN ('overdue', 'due_soon')) AS last_reminded_at
         FROM borrowing_requests br
         JOIN users u ON br.user_id = u.id
         JOIN equipment e ON br.equipment_id = e.id
@@ -137,6 +145,24 @@ if ($pdo) {
         ORDER BY br.expected_return_date ASC
         LIMIT 8
     ")->fetchAll();
+
+    try {
+        $remindedWatchlist = $pdo->query("
+            SELECT n.id AS notif_id, n.type AS notif_type, n.title AS notif_title, n.created_at AS reminded_at,
+                   br.id AS request_id, br.request_code, br.status, br.expected_return_date,
+                   u.full_name, u.school_id, e.name AS eq_name, e.code AS eq_code
+            FROM notifications n
+            JOIN borrowing_requests br ON n.request_id = br.id
+            JOIN users u ON br.user_id = u.id
+            JOIN equipment e ON br.equipment_id = e.id
+            WHERE n.user_id = br.user_id
+              AND n.type IN ('overdue', 'due_soon')
+            ORDER BY n.created_at DESC, n.id DESC
+            LIMIT 12
+        ")->fetchAll();
+    } catch (Exception $e) {
+        $remindedWatchlist = [];
+    }
 
     $pendingWatchlist = $pdo->query("
         SELECT br.id, br.request_code, br.status, br.borrow_date, br.room_destination,
@@ -408,9 +434,13 @@ $ringDash = ($utilizationRate / 100) * $ringCirc;
           <a href="<?= BASE_URL ?>custodian/overdue.php?view=overdue" class="ov-chip-btn">See All</a>
         </div>
 
+        <?php $syncLabel = $lastAutoSyncTs > 0 ? ('Auto-Sync ' . date('g:i A', $lastAutoSyncTs)) : 'Auto-Sync Ready'; ?>
         <div class="ov-month-strip">
           <span><?= date('F Y') ?></span>
-          <span style="font-size:10.5px;font-weight:500;color:#64748B;"><?= (int)($overdueCount + $pendingApproval + $readyToRelease) ?> active items</span>
+          <span style="display:inline-flex; align-items:center; gap:6px;">
+            <span class="ov-pill ov-pill-ok" title="Last automatic due-soon and overdue sync"><?= e($syncLabel) ?></span>
+            <span style="font-size:10.5px;font-weight:500;color:#64748B;"><?= (int)($overdueCount + $pendingApproval + $readyToRelease) ?> active</span>
+          </span>
         </div>
 
         <div class="ov-day-strip">
@@ -424,6 +454,7 @@ $ringDash = ($utilizationRate / 100) * $ringCirc;
 
         <div class="ov-tabs" role="tablist">
           <button type="button" class="ov-tab-btn active" onclick="switchQueueTab('overdue', this)">Overdue (<?= count($overdueWatchlist) ?>)</button>
+          <button type="button" class="ov-tab-btn" onclick="switchQueueTab('reminded', this)">Reminded (<?= count($remindedWatchlist) ?>)</button>
           <button type="button" class="ov-tab-btn" onclick="switchQueueTab('pending', this)">Pending (<?= count($pendingWatchlist) ?>)</button>
           <button type="button" class="ov-tab-btn" onclick="switchQueueTab('recent', this)">Recent (<?= count($recentActivity) ?>)</button>
         </div>
@@ -434,16 +465,59 @@ $ringDash = ($utilizationRate / 100) * $ringCirc;
             <div style="padding:26px 12px;text-align:center;color:#64748B;font-size:12px;">
               No overdue items currently flagged.
             </div>
-          <?php else: foreach ($overdueWatchlist as $item): ?>
+          <?php else: foreach ($overdueWatchlist as $item):
+            $remTs = !empty($item['last_reminded_at']) ? strtotime($item['last_reminded_at']) : 0;
+          ?>
             <a href="<?= BASE_URL ?>custodian/overdue.php?view=overdue" class="ov-queue-item">
               <div class="ov-q-top">
-                <span class="ov-pill ov-pill-red">Overdue</span>
+                <span style="display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap;">
+                  <span class="ov-pill ov-pill-red">Overdue</span>
+                  <?php if ($remTs): ?>
+                    <span class="ov-pill ov-pill-ok" title="Last reminder sent <?= date('M j, Y g:i A', $remTs) ?>">Reminded <?= date('M j, g:i A', $remTs) ?></span>
+                  <?php else: ?>
+                    <span class="ov-pill ov-pill-gold">Not Yet Reminded</span>
+                  <?php endif; ?>
+                </span>
                 <span class="ov-q-code"><?= e($item['request_code']) ?></span>
               </div>
               <div class="ov-q-title"><?= e($item['eq_name']) ?></div>
               <div class="ov-q-sub">
                 <span><?= e($item['full_name']) ?></span>
                 <span>Due <?= date('M d, H:i', strtotime($item['expected_return_date'])) ?></span>
+              </div>
+            </a>
+          <?php endforeach; endif; ?>
+        </div>
+
+        <!-- Tab: Reminded (Auto & Manual Borrower Reminders Log) -->
+        <div class="ov-queue-list no-visible-scrollbar" id="ovQueueReminded" style="display:none;">
+          <?php if (empty($remindedWatchlist)): ?>
+            <div style="padding:26px 12px;text-align:center;color:#64748B;font-size:12px;">
+              No automatic or manual borrower reminders recorded yet.
+            </div>
+          <?php else: foreach ($remindedWatchlist as $item):
+            $remKindLabel = 'Auto Overdue';
+            $remPillClass = 'ov-pill-red';
+            if (($item['notif_type'] ?? '') === 'due_soon') {
+                $remKindLabel = 'Auto Due-Soon';
+                $remPillClass = 'ov-pill-gold';
+            } elseif (strpos((string)($item['notif_title'] ?? ''), 'URGENT OVERDUE REMINDER') === 0) {
+                $remKindLabel = 'Manual';
+                $remPillClass = 'ov-pill-navy';
+            }
+            $remHref = (($item['status'] ?? '') === 'Overdue')
+                ? (BASE_URL . 'custodian/overdue.php?view=overdue')
+                : (BASE_URL . 'common/history.php');
+          ?>
+            <a href="<?= $remHref ?>" class="ov-queue-item">
+              <div class="ov-q-top">
+                <span class="ov-pill <?= $remPillClass ?>"><?= e($remKindLabel) ?></span>
+                <span class="ov-q-code"><?= e($item['request_code']) ?></span>
+              </div>
+              <div class="ov-q-title"><?= e($item['eq_name']) ?></div>
+              <div class="ov-q-sub">
+                <span><?= e($item['full_name']) ?> &middot; <?= e($item['status']) ?></span>
+                <span>Sent <?= date('M d, g:i A', strtotime($item['reminded_at'])) ?></span>
               </div>
             </a>
           <?php endforeach; endif; ?>
@@ -530,9 +604,10 @@ function switchQueueTab(tab, btn) {
   var btns = document.querySelectorAll('.ov-tab-btn');
   btns.forEach(function(b) { b.classList.remove('active'); });
   if (btn) btn.classList.add('active');
-  document.getElementById('ovQueueOverdue').style.display = (tab === 'overdue') ? 'flex' : 'none';
-  document.getElementById('ovQueuePending').style.display = (tab === 'pending') ? 'flex' : 'none';
-  document.getElementById('ovQueueRecent').style.display  = (tab === 'recent')  ? 'flex' : 'none';
+  document.getElementById('ovQueueOverdue').style.display  = (tab === 'overdue')  ? 'flex' : 'none';
+  document.getElementById('ovQueueReminded').style.display = (tab === 'reminded') ? 'flex' : 'none';
+  document.getElementById('ovQueuePending').style.display  = (tab === 'pending')  ? 'flex' : 'none';
+  document.getElementById('ovQueueRecent').style.display   = (tab === 'recent')   ? 'flex' : 'none';
 }
 
 (function() {

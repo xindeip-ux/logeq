@@ -1,7 +1,7 @@
 ﻿<?php
 require_once __DIR__ . '/../core/config.php';
 require_once __DIR__ . '/../includes/functions.php';
-requireRole(['admin']);
+$adminActor = requireRole(['admin']);
 
 $activeTab = 'users';
 $useEditorialShell = true;
@@ -27,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $phone = ($rawPhone !== '') ? ('+63' . substr($rawPhone, 0, 10)) : '';
     $password = trim($_POST['password'] ?? '');
     $role = trim($_POST['role'] ?? 'student');
+    $validRoles = ['student', 'faculty', 'custodian', 'admin'];
     $department = trim($_POST['department'] ?? '');
     $year_level = trim($_POST['year_level'] ?? '');
     $section = trim($_POST['section'] ?? '');
@@ -48,6 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($action === 'add_user') {
         if (empty($school_id) || empty($name) || empty($email) || empty($password)) {
             $error = 'Please fill in all required fields.';
+        } elseif (!in_array($role, $validRoles, true)) {
+            $error = 'Invalid user role selected.';
         } elseif ($pdo) {
             try {
                 $stmt = $pdo->prepare("SELECT * FROM users WHERE school_id = ? OR email = ?");
@@ -58,16 +61,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $hashed_password = password_hash($password, PASSWORD_DEFAULT);
                     $insert = $pdo->prepare("INSERT INTO users (school_id, full_name, email, phone, password, role, department, year_level, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
                     $insert->execute([$school_id, $name, $email, $phone, $hashed_password, $role, $department, $year_level, $section]);
+                    $newUid = (int)$pdo->lastInsertId();
+                    recordAuditLog(
+                        $pdo,
+                        $adminActor,
+                        'user',
+                        'USER_CREATE',
+                        'user',
+                        $newUid,
+                        $school_id . ' — ' . $name,
+                        'Created ' . $role . ' account (' . $email . ')'
+                    );
                     $success = 'User account created successfully.';
                 }
             } catch (PDOException $e) {
-                $error = 'Database error: ' . $e->getMessage();
+                $error = formatSafeError($e, 'Failed to create user account. Please try again.');
             }
         }
     } elseif ($action === 'edit_user') {
         $user_id = (int)($_POST['user_id'] ?? 0);
-        if ($user_id > 0 && $pdo) {
+        if (!in_array($role, $validRoles, true)) {
+            $error = 'Invalid user role selected.';
+        } elseif ($user_id > 0 && $pdo) {
             try {
+                $prevStmt = $pdo->prepare("SELECT school_id, full_name, role FROM users WHERE id = ?");
+                $prevStmt->execute([$user_id]);
+                $prevUser = $prevStmt->fetch();
+
                 $update = $pdo->prepare("UPDATE users SET full_name=?, email=?, phone=?, role=?, department=?, year_level=?, section=? WHERE id=?");
                 $update->execute([$name, $email, $phone, $role, $department, $year_level, $section, $user_id]);
                 if (!empty($password)) {
@@ -84,9 +104,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $_SESSION['user']['year_level'] = $year_level;
                     $_SESSION['user']['section']    = $section;
                 }
+                $uLabel = ($prevUser['school_id'] ?? ('ID #' . $user_id)) . ' — ' . $name;
+                $roleNote = ($prevUser && ($prevUser['role'] ?? '') !== $role) ? ('Role changed: ' . $prevUser['role'] . ' -> ' . $role) : ('Updated profile/details (' . $role . ')');
+                if (!empty($password)) {
+                    $roleNote .= '; password reset';
+                }
+                recordAuditLog($pdo, $adminActor, 'user', 'USER_UPDATE', 'user', $user_id, $uLabel, $roleNote);
                 $success = 'User updated successfully.';
             } catch (PDOException $e) {
-                $error = 'Database error: ' . $e->getMessage();
+                $error = formatSafeError($e, 'Failed to update user account. Please try again.');
             }
         }
     } elseif ($action === 'toggle_status') {
@@ -97,11 +123,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $error = 'You cannot deactivate your own administrator account.';
         } elseif ($user_id > 0 && $pdo) {
             try {
+                $tStmt = $pdo->prepare("SELECT school_id, full_name, role FROM users WHERE id = ?");
+                $tStmt->execute([$user_id]);
+                $tUser = $tStmt->fetch();
+
                 $stmt = $pdo->prepare("UPDATE users SET status = ? WHERE id = ?");
                 $stmt->execute([$new_status, $user_id]);
+                $uLabel = $tUser ? ($tUser['school_id'] . ' — ' . $tUser['full_name']) : ('User #' . $user_id);
+                recordAuditLog($pdo, $adminActor, 'user', 'USER_STATUS_CHANGE', 'user', $user_id, $uLabel, 'Account status set to ' . $new_status);
                 $success = 'User account has been ' . ($new_status === 'deactivated' ? 'deactivated' : 'reactivated') . ' successfully.';
             } catch (PDOException $e) {
-                $error = 'Database error: ' . $e->getMessage();
+                $error = formatSafeError($e, 'Failed to update user status. Please try again.');
             }
         }
     } elseif ($action === 'delete_user') {
@@ -111,15 +143,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $error = 'You cannot delete your own administrator account.';
         } elseif ($user_id > 0 && $pdo) {
             try {
+                $dStmt = $pdo->prepare("SELECT school_id, full_name, role FROM users WHERE id = ?");
+                $dStmt->execute([$user_id]);
+                $dUser = $dStmt->fetch();
+
                 $stmt = $pdo->prepare("DELETE FROM users WHERE id = ?");
                 $stmt->execute([$user_id]);
+                $uLabel = $dUser ? ($dUser['school_id'] . ' — ' . $dUser['full_name']) : ('User #' . $user_id);
+                recordAuditLog($pdo, $adminActor, 'user', 'USER_DELETE', 'user', $user_id, $uLabel, 'Deleted ' . ($dUser['role'] ?? 'user') . ' account');
                 $success = 'User account deleted successfully.';
             } catch (PDOException $e) {
-                if ($e->getCode() == '23000' || strpos($e->getMessage(), '23000') !== false) {
-                    $error = 'Cannot delete this record because it has related borrowing transactions. Consider deactivating it instead.';
-                } else {
-                    $error = 'Failed to delete user: ' . $e->getMessage();
-                }
+                $safeMsg = formatSafeError($e, 'Failed to delete user. Please try again.');
+                $error = ((string)$e->getCode() === '23000')
+                    ? 'Cannot delete this record because it has related borrowing transactions. Consider deactivating it instead.'
+                    : $safeMsg;
             }
         }
     }

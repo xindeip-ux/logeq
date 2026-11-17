@@ -88,6 +88,26 @@ function requireCsrfToken() {
     $verified = true;
 }
 
+/**
+ * Logs raw exception details server-side and returns a user-safe message without leaking SQL schema details.
+ */
+function formatSafeError(Throwable $e, string $fallbackMessage = 'A database error occurred. Please try again.'): string {
+    error_log('[LOGEQ DB/App Error] ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+
+    if ($e instanceof PDOException) {
+        $driverCode = (int)($e->errorInfo[1] ?? 0);
+        if ($driverCode === 1062) {
+            return rtrim($fallbackMessage, '. ') . '. A record with the same unique code, ID, or email already exists.';
+        }
+        if ($driverCode === 1451) {
+            return 'Cannot delete this record because it has related borrowing transactions. Consider deactivating it instead.';
+        }
+        return $fallbackMessage;
+    }
+
+    return $fallbackMessage !== '' ? ($fallbackMessage . ': ' . $e->getMessage()) : $e->getMessage();
+}
+
 function generateTransactionCode(PDO $pdo) {
     for ($i = 0; $i < 10; $i++) {
         $num = random_int(1, 9999);
@@ -116,7 +136,10 @@ function generateRecordCode(PDO $pdo, $prefix = 'DLR') {
 
 function syncOverdueStatuses(PDO $pdo) {
     try {
-        $pdo->exec("UPDATE borrowing_requests SET status = 'Overdue' WHERE status = 'Borrowed' AND expected_return_date < NOW()");
+        $cfg = getSystemSettings($pdo);
+        $graceMins = max(0, min(120, (int)($cfg['overdue_grace_minutes'] ?? 15)));
+        $stmt = $pdo->prepare("UPDATE borrowing_requests SET status = 'Overdue' WHERE status = 'Borrowed' AND DATE_ADD(expected_return_date, INTERVAL ? MINUTE) < NOW()");
+        $stmt->execute([$graceMins]);
     } catch (Exception $e) {
         // Keep resilient
     }
@@ -560,6 +583,77 @@ function ensureUserProfileSchema(PDO $pdo) {
     }
 }
 
+/**
+ * Ensures the audit_logs table exists for tracking approvals, releases, user changes, and penalties.
+ */
+function ensureAuditSchema(PDO $pdo): void {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `audit_logs` (
+              `id` int(11) NOT NULL AUTO_INCREMENT,
+              `actor_id` int(11) DEFAULT NULL,
+              `actor_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+              `actor_role` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+              `category` enum('approval','release','user','penalty','system') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'system',
+              `action` varchar(60) COLLATE utf8mb4_unicode_ci NOT NULL,
+              `target_type` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
+              `target_id` int(11) DEFAULT NULL,
+              `target_label` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+              `details` text COLLATE utf8mb4_unicode_ci,
+              `ip_address` varchar(45) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+              `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              KEY `idx_audit_cat_time` (`category`,`created_at`),
+              KEY `idx_audit_actor` (`actor_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+    } catch (Exception $e) {
+        // Keep resilient
+    }
+}
+
+/**
+ * Records an immutable audit trail entry without interrupting core transactions on failure.
+ */
+function recordAuditLog(PDO $pdo, array $actor, string $category, string $action, string $targetType, ?int $targetId, string $targetLabel, string $details = ''): void {
+    try {
+        ensureAuditSchema($pdo);
+        $validCats = ['approval', 'release', 'user', 'penalty', 'system'];
+        if (!in_array($category, $validCats, true)) {
+            $category = 'system';
+        }
+        $actorId = !empty($actor['id']) ? (int)$actor['id'] : null;
+        $actorName = trim((string)($actor['full_name'] ?? $actor['name'] ?? 'System'));
+        if ($actorName === '') {
+            $actorName = 'System';
+        }
+        $actorRole = trim((string)($actor['role'] ?? 'system'));
+        $ip = $_SERVER['REMOTE_ADDR'] ?? (PHP_SAPI === 'cli' ? 'cli' : null);
+
+        $stmt = $pdo->prepare("
+            INSERT INTO audit_logs (actor_id, actor_name, actor_role, category, action, target_type, target_id, target_label, details, ip_address)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $stmt->execute([
+            $actorId,
+            substr($actorName, 0, 150),
+            substr($actorRole, 0, 30),
+            $category,
+            substr($action, 0, 60),
+            substr($targetType, 0, 40),
+            $targetId,
+            substr($targetLabel, 0, 150),
+            $details !== '' ? $details : null,
+            $ip !== null ? substr((string)$ip, 0, 45) : null,
+        ]);
+    } catch (Exception $e) {
+        error_log('[LOGEQ Audit Error] ' . $e->getMessage());
+    }
+}
+
 function getSystemSettings(PDO $pdo = null) {
     static $cached = null;
     if ($cached !== null) {
@@ -598,6 +692,66 @@ function getSystemSettings(PDO $pdo = null) {
     }
     $cached = $defaults;
     return $cached;
+}
+
+/**
+ * Enforces configured System Settings borrowing policies (walk-in toggle, penalty block,
+ * max active requests per user, and standard/walk-in duration caps).
+ */
+function validateBorrowPolicyRules(PDO $pdo, int $userId, int $borrowTs, int $returnTs, bool $isWalkin = false): string {
+    $cfg = getSystemSettings($pdo);
+
+    if ($isWalkin && ($cfg['allow_walkin_borrowing'] ?? '1') !== '1') {
+        return 'Quick Walk-in borrowing is currently disabled in System Settings.';
+    }
+
+    if (($cfg['block_unsettled_penalty'] ?? '1') === '1') {
+        try {
+            $penStmt = $pdo->prepare("
+                SELECT COUNT(*)
+                FROM damage_loss_records dlr
+                JOIN borrowing_requests br ON dlr.borrowing_request_id = br.id
+                WHERE br.user_id = ?
+                  AND dlr.penalty_status IN ('Pending Assessment', 'Assessed')
+            ");
+            $penStmt->execute([$userId]);
+            if ((int)$penStmt->fetchColumn() > 0) {
+                return 'Borrowing is blocked because this account has an unsettled damage, loss, or overdue violation penalty.';
+            }
+        } catch (Exception $e) {
+            // Keep resilient if table is missing
+        }
+    }
+
+    $maxActive = max(1, (int)($cfg['max_active_requests'] ?? 3));
+    $actStmt = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM borrowing_requests
+        WHERE user_id = ?
+          AND status IN ('Pending', 'Faculty Approval', 'Approved', 'Borrowed', 'Overdue')
+    ");
+    $actStmt->execute([$userId]);
+    $activeCount = (int)$actStmt->fetchColumn();
+    if ($activeCount >= $maxActive) {
+        return "Maximum active borrowing limit reached ({$activeCount}/{$maxActive}). Please return or cancel an existing request first.";
+    }
+
+    if ($borrowTs > 0 && $returnTs > $borrowTs) {
+        $hoursRequested = ($returnTs - $borrowTs) / 3600;
+        if ($isWalkin) {
+            $maxWalkin = max(1, (int)($cfg['walkin_max_hours'] ?? 4));
+            if ($hoursRequested > $maxWalkin) {
+                return "Walk-in duration cannot exceed {$maxWalkin} hour(s) per System Settings.";
+            }
+        } else {
+            $maxStd = max(1, (int)($cfg['max_borrow_hours'] ?? 8));
+            if ($hoursRequested > $maxStd) {
+                return 'Borrowing duration (' . round($hoursRequested, 1) . " hrs) exceeds the campus maximum of {$maxStd} hour(s) set in System Settings.";
+            }
+        }
+    }
+
+    return '';
 }
 
 function navItems($role) {
@@ -642,13 +796,17 @@ function navItems($role) {
                     ")->fetchColumn();
                 }
             }
-            if ($role === 'faculty') {
-                // Pending student requests awaiting faculty review/endorsement
-                $facultyApps = (int)$pdo->query("
+            if ($role === 'faculty' && $uid > 0) {
+                // Pending student requests assigned to this faculty awaiting review/endorsement
+                $facAppStmt = $pdo->prepare("
                     SELECT COUNT(*) 
                     FROM borrowing_requests 
-                    WHERE faculty_approval_status = 'Pending'
-                ")->fetchColumn();
+                    WHERE status = 'Faculty Approval'
+                      AND faculty_approval_status = 'Pending'
+                      AND (faculty_id = ? OR faculty_id IS NULL)
+                ");
+                $facAppStmt->execute([$uid]);
+                $facultyApps = (int)$facAppStmt->fetchColumn();
             }
             if ($role === 'custodian') {
                 // Requests actionable by custodian (regular requests or faculty-approved ones)

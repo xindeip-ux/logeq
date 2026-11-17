@@ -2,5 +2,8 @@
 .env.*
 !.env.example
 logs/*.log
+logs/*.json
+logs/*.lock
+logs/*.txt
 _archive/
 scratch/

@@ -91,6 +91,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     
     if (!$formError && $pdo) {
+        $formError = validateBorrowPolicyRules(
+            $pdo,
+            (int)$user['id'],
+            (int)strtotime($borrow_datetime),
+            (int)strtotime($expected_return_datetime),
+            false
+        );
+    }
+
+    if (!$formError && $pdo) {
         try {
             $txCode = generateTransactionCode($pdo);
             $faculty_status = 'N/A';
@@ -127,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $formError = 'Failed to submit borrowing request due to a database error.';
             }
         } catch (Exception $e) {
-            $formError = 'Error generating transaction: ' . $e->getMessage();
+            $formError = formatSafeError($e, 'Failed to submit borrowing request. Please try again.');
         }
     }
 }

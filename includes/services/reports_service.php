@@ -16,6 +16,24 @@ if (!function_exists('buildReportUrl')) {
     }
 }
 
+/**
+ * Neutralizes spreadsheet formula injection triggers (=, +, -, @, tab, CR) on CSV cells.
+ */
+function sanitizeCsvCell($value): string {
+    $str = (string)($value ?? '');
+    if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+        return "'" . $str;
+    }
+    return $str;
+}
+
+/**
+ * Writes a CSV row with all cells sanitized against spreadsheet formula injection.
+ */
+function writeSafeCsvRow($out, array $row): void {
+    fputcsv($out, array_map('sanitizeCsvCell', $row));
+}
+
 function outputReportsCsv(string $type, array $results, array $consolidated): void {
     $allBorrowing = $consolidated['allBorrowing'] ?? [];
     $allOverdue   = $consolidated['allOverdue'] ?? [];
@@ -30,31 +48,31 @@ function outputReportsCsv(string $type, array $results, array $consolidated): vo
     fwrite($out, "\xEF\xBB\xBF");
 
     if ($type === 'all') {
-        fputcsv($out, ['Section', 'Code', 'Borrower / Equipment', 'School ID / Category', 'Details', 'Timestamp', 'Status / Qty']);
+        writeSafeCsvRow($out, ['Section', 'Code', 'Borrower / Equipment', 'School ID / Category', 'Details', 'Timestamp', 'Status / Qty']);
         foreach ($allBorrowing as $r) {
-            fputcsv($out, ['Borrowing', $r['request_code'], $r['user_name'], $r['school_id'], $r['equipment_name'] . ' x' . (int)$r['quantity'], $r['created_at'], $r['status']]);
+            writeSafeCsvRow($out, ['Borrowing', $r['request_code'], $r['user_name'], $r['school_id'], $r['equipment_name'] . ' x' . (int)$r['quantity'], $r['created_at'], $r['status']]);
         }
         foreach ($allOverdue as $r) {
-            fputcsv($out, ['Overdue', $r['request_code'], $r['user_name'], $r['school_id'], $r['equipment_name'], $r['expected_return_date'], $r['status']]);
+            writeSafeCsvRow($out, ['Overdue', $r['request_code'], $r['user_name'], $r['school_id'], $r['equipment_name'], $r['expected_return_date'], $r['status']]);
         }
         foreach ($allDamage as $r) {
-            fputcsv($out, ['Damage/Loss', $r['request_code'], $r['user_name'], $r['school_id'], $r['equipment_name'] . ' - ' . ($r['damage_description'] ?? ''), $r['actual_return_date'] ?: $r['created_at'], $r['condition_after']]);
+            writeSafeCsvRow($out, ['Damage/Loss', $r['request_code'], $r['user_name'], $r['school_id'], $r['equipment_name'] . ' - ' . ($r['damage_description'] ?? ''), $r['actual_return_date'] ?: $r['created_at'], $r['condition_after']]);
         }
         foreach ($allInventory as $r) {
-            fputcsv($out, ['Inventory', $r['code'], $r['name'], $r['category'], $r['condition_status'], '', (int)$r['available_quantity'] . '/' . (int)$r['total_quantity']]);
+            writeSafeCsvRow($out, ['Inventory', $r['code'], $r['name'], $r['category'], $r['condition_status'], '', (int)$r['available_quantity'] . '/' . (int)$r['total_quantity']]);
         }
         foreach ($allUsage as $r) {
-            fputcsv($out, ['Utilization', $r['code'], $r['name'], $r['category'], '', '', (int)$r['total_borrows'] . ' borrows']);
+            writeSafeCsvRow($out, ['Utilization', $r['code'], $r['name'], $r['category'], '', '', (int)$r['total_borrows'] . ' borrows']);
         }
     } elseif ($type === 'inventory') {
-        fputcsv($out, ['Code', 'Equipment', 'Category', 'Condition', 'Total Quantity', 'Available Quantity']);
+        writeSafeCsvRow($out, ['Code', 'Equipment', 'Category', 'Condition', 'Total Quantity', 'Available Quantity']);
         foreach ($results as $r) {
-            fputcsv($out, [$r['code'], $r['name'], $r['category'], $r['condition_status'], (int)$r['total_quantity'], (int)$r['available_quantity']]);
+            writeSafeCsvRow($out, [$r['code'], $r['name'], $r['category'], $r['condition_status'], (int)$r['total_quantity'], (int)$r['available_quantity']]);
         }
     } elseif ($type === 'borrowing') {
-        fputcsv($out, ['Tx Code', 'Borrow Type', 'Borrower', 'School ID', 'Role', 'Phone', 'Equipment', 'Code', 'Qty', 'Room', 'Faculty Endorser', 'Released By', 'Received By', 'Requested At', 'Expected Return', 'Status']);
+        writeSafeCsvRow($out, ['Tx Code', 'Borrow Type', 'Borrower', 'School ID', 'Role', 'Phone', 'Equipment', 'Code', 'Qty', 'Room', 'Faculty Endorser', 'Released By', 'Received By', 'Requested At', 'Expected Return', 'Status']);
         foreach ($results as $r) {
-            fputcsv($out, [
+            writeSafeCsvRow($out, [
                 $r['request_code'],
                 $r['borrow_type'] ?? 'standard',
                 $r['user_name'],
@@ -74,24 +92,24 @@ function outputReportsCsv(string $type, array $results, array $consolidated): vo
             ]);
         }
     } elseif ($type === 'overdue') {
-        fputcsv($out, ['Tx Code', 'Borrower', 'School ID', 'Phone', 'Equipment', 'Code', 'Requested At', 'Due Date', 'Status']);
+        writeSafeCsvRow($out, ['Tx Code', 'Borrower', 'School ID', 'Phone', 'Equipment', 'Code', 'Requested At', 'Due Date', 'Status']);
         foreach ($results as $r) {
-            fputcsv($out, [$r['request_code'], $r['user_name'], $r['school_id'], $r['user_phone'] ?? '', $r['equipment_name'], $r['eq_code'], $r['created_at'], $r['expected_return_date'] ?? '', $r['status']]);
+            writeSafeCsvRow($out, [$r['request_code'], $r['user_name'], $r['school_id'], $r['user_phone'] ?? '', $r['equipment_name'], $r['eq_code'], $r['created_at'], $r['expected_return_date'] ?? '', $r['status']]);
         }
     } elseif ($type === 'usage') {
-        fputcsv($out, ['Code', 'Equipment', 'Category', 'Total Borrows']);
+        writeSafeCsvRow($out, ['Code', 'Equipment', 'Category', 'Total Borrows']);
         foreach ($results as $r) {
-            fputcsv($out, [$r['code'], $r['name'], $r['category'], (int)$r['total_borrows']]);
+            writeSafeCsvRow($out, [$r['code'], $r['name'], $r['category'], (int)$r['total_borrows']]);
         }
     } elseif ($type === 'damage') {
-        fputcsv($out, ['Tx Code', 'Equipment', 'Code', 'Borrower', 'School ID', 'Condition Logged', 'Return Date', 'Incident Remarks']);
+        writeSafeCsvRow($out, ['Tx Code', 'Equipment', 'Code', 'Borrower', 'School ID', 'Condition Logged', 'Return Date', 'Incident Remarks']);
         foreach ($results as $r) {
-            fputcsv($out, [$r['request_code'], $r['equipment_name'], $r['eq_code'], $r['user_name'], $r['school_id'], $r['condition_after'], $r['actual_return_date'] ?: $r['created_at'], $r['damage_description'] ?? '']);
+            writeSafeCsvRow($out, [$r['request_code'], $r['equipment_name'], $r['eq_code'], $r['user_name'], $r['school_id'], $r['condition_after'], $r['actual_return_date'] ?: $r['created_at'], $r['damage_description'] ?? '']);
         }
     } elseif ($type === 'user_history') {
-        fputcsv($out, ['School ID', 'Borrower Name', 'Role', 'Phone', 'Total Borrows', 'Overdue Offenses']);
+        writeSafeCsvRow($out, ['School ID', 'Borrower Name', 'Role', 'Phone', 'Total Borrows', 'Overdue Offenses']);
         foreach ($results as $r) {
-            fputcsv($out, [$r['school_id'], $r['full_name'], $r['role'], $r['user_phone'] ?? '', (int)$r['total_borrows'], (int)$r['overdue_count']]);
+            writeSafeCsvRow($out, [$r['school_id'], $r['full_name'], $r['role'], $r['user_phone'] ?? '', (int)$r['total_borrows'], (int)$r['overdue_count']]);
         }
     }
 

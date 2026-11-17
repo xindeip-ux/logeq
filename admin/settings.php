@@ -103,7 +103,7 @@ if ($pdo) {
                 exit;
             } catch (Exception $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
-                $errMsg = "Failed to reset settings: " . $e->getMessage();
+                $errMsg = formatSafeError($e, 'Failed to reset settings. Please try again.');
                 if ($isAjax) {
                     header('Content-Type: application/json');
                     echo json_encode(['success' => false, 'message' => $errMsg]);
@@ -159,7 +159,7 @@ if ($pdo) {
                 exit;
             } catch (Exception $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
-                $errMsg = "Failed to save settings: " . $e->getMessage();
+                $errMsg = formatSafeError($e, 'Failed to save settings. Please try again.');
                 if ($isAjax) {
                     header('Content-Type: application/json');
                     echo json_encode(['success' => false, 'message' => $errMsg]);

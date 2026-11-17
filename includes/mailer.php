@@ -376,12 +376,12 @@ function notifyEquipmentReturned($pdo, $requestId) {
  * Event: Overdue or Return Deadline approaching alarm.
  */
 function notifyOverdueAlarmEmail($pdo, $requestId, $type = 'overdue') {
-    if (!$pdo || !$requestId) return;
+    if (!$pdo || !$requestId) return false;
     try {
         $stmt = $pdo->prepare("
             SELECT br.*, 
                    u.full_name AS borrower_name, u.school_id, u.email AS borrower_email, u.phone AS borrower_phone,
-                   e.name AS equipment_name, e.code AS eq_code, e.category AS eq_cat
+                   e.name AS equipment_name, e.code AS eq_code, e.category AS eq_cat, e.restriction AS eq_restriction
             FROM borrowing_requests br
             JOIN users u ON br.user_id = u.id
             JOIN equipment e ON br.equipment_id = e.id
@@ -389,21 +389,34 @@ function notifyOverdueAlarmEmail($pdo, $requestId, $type = 'overdue') {
         ");
         $stmt->execute([(int)$requestId]);
         $r = $stmt->fetch();
-        if (!$r || empty($r['borrower_email'])) return;
+        if (!$r || empty($r['borrower_email'])) {
+            logMailTransaction('SKIPPED', 'unknown', 'Overdue Alarm (' . $requestId . ')', 'Borrower record or email address not found');
+            return false;
+        }
 
         if ($type === 'overdue') {
+            $sanctionPolicyText = 'Subject to USTP Property Office non-monetary overdue sanction guidelines.';
+            if (function_exists('calculateOverdueConsequence')) {
+                $conseq = calculateOverdueConsequence(
+                    $r['expected_return_date'],
+                    $r['eq_cat'] ?? '',
+                    $r['eq_restriction'] ?? 'Standard',
+                    $r['borrow_type'] ?? 'standard'
+                );
+                $sanctionPolicyText = htmlspecialchars($conseq['recommended_action']) . ' (' . htmlspecialchars($conseq['duration_label']) . ')';
+            }
             $subj = "URGENT OVERDUE ALARM: " . $r['equipment_name'] . " (" . $r['request_code'] . ")";
-            $lead = "Our records indicate that you have <strong>EXCEEDED</strong> the scheduled return deadline for <strong>" . htmlspecialchars($r['equipment_name']) . "</strong>. Please return the equipment immediately to the Custodian office to halt penalty accumulation.";
+            $lead = "Our records indicate that you have <strong>EXCEEDED</strong> the scheduled return deadline for <strong>" . htmlspecialchars($r['equipment_name']) . "</strong>. Please return the equipment immediately to the Custodian office to avoid escalating institutional sanctions.";
             $details = [
                 'Item In Possession' => htmlspecialchars($r['equipment_name']) . " (" . htmlspecialchars($r['eq_code']) . ")",
                 'Scheduled Due Date' => '<span style="color:#dc2626; font-weight:700;">' . date('M j, Y h:i A', strtotime($r['expected_return_date'])) . '</span>',
                 'Status'             => '<span style="color:#dc2626; font-weight:800; text-transform:uppercase;">OVERDUE</span>',
                 'Assigned Location'  => htmlspecialchars($r['room_destination'] ?: 'Main Campus'),
-                'Sanction Policy'    => 'Applicable hourly/daily penalty rates are actively accruing.'
+                'Sanction Policy'    => $sanctionPolicyText
             ];
             $actionUrl = function_exists('appPublicUrl') ? appPublicUrl('student/requests.php') : (BASE_URL . 'student/requests.php');
             $html = buildEquoraEmailHtml("Immediate Action Required: Overdue Asset", $r['borrower_name'], $lead, $details, $actionUrl, "Check Overdue Account");
-            sendEquoraEmail($r['borrower_email'], $r['borrower_name'], $subj, $html);
+            return (bool)sendEquoraEmail($r['borrower_email'], $r['borrower_name'], $subj, $html);
         } else {
             // Due soon reminder (approaching deadline)
             $subj = "Return Deadline Reminder: " . $r['equipment_name'] . " due soon";
@@ -415,9 +428,10 @@ function notifyOverdueAlarmEmail($pdo, $requestId, $type = 'overdue') {
             ];
             $actionUrl = function_exists('appPublicUrl') ? appPublicUrl('student/requests.php') : (BASE_URL . 'student/requests.php');
             $html = buildEquoraEmailHtml("Upcoming Equipment Return Deadline", $r['borrower_name'], $lead, $details, $actionUrl, "View Loan Details");
-            sendEquoraEmail($r['borrower_email'], $r['borrower_name'], $subj, $html);
+            return (bool)sendEquoraEmail($r['borrower_email'], $r['borrower_name'], $subj, $html);
         }
     } catch (\Throwable $e) {
         logMailTransaction('ERROR_HOOK', 'internal', 'notifyOverdueAlarmEmail', $e->getMessage());
+        return false;
     }
 }

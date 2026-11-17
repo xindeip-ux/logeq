@@ -9,6 +9,96 @@ if (!empty($_SESSION['user'])) {
     exit;
 }
 
+/**
+ * Mutates the file-backed login throttle store under an exclusive lock, with session fallback.
+ */
+function accessLoginThrottle(string $key, string $mode = 'check'): int {
+    $maxAttempts = 5;
+    $windowSec = 900;
+    $lockoutSec = 300;
+    $now = time();
+
+    if (!isset($_SESSION['login_throttle']) || !is_array($_SESSION['login_throttle'])) {
+        $_SESSION['login_throttle'] = [];
+    }
+
+    $logFile = __DIR__ . '/../logs/login_throttle.json';
+    $dir = dirname($logFile);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+
+    $data = $_SESSION['login_throttle'];
+    $fp = @fopen($logFile, 'c+');
+    $lockedFile = $fp && @flock($fp, LOCK_EX);
+    if ($lockedFile) {
+        $raw = stream_get_contents($fp);
+        $decoded = (is_string($raw) && $raw !== '') ? json_decode($raw, true) : [];
+        if (is_array($decoded)) {
+            $data = $decoded;
+        }
+    }
+
+    foreach ($data as $k => $entry) {
+        $winExp = (int)($entry['window_start'] ?? 0) + $windowSec;
+        $lockExp = (int)($entry['locked_until'] ?? 0);
+        if ($now > max($winExp, $lockExp)) {
+            unset($data[$k]);
+        }
+    }
+
+    $remaining = 0;
+    $entry = $data[$key] ?? ['count' => 0, 'window_start' => $now, 'locked_until' => 0];
+
+    if ($mode === 'clear') {
+        unset($data[$key], $_SESSION['login_throttle'][$key]);
+    } elseif ($mode === 'fail') {
+        if ($now - (int)($entry['window_start'] ?? 0) > $windowSec) {
+            $entry = ['count' => 0, 'window_start' => $now, 'locked_until' => 0];
+        }
+        $entry['count'] = (int)$entry['count'] + 1;
+        if ($entry['count'] >= $maxAttempts) {
+            $entry['locked_until'] = $now + $lockoutSec;
+            $remaining = $lockoutSec;
+        }
+        $data[$key] = $entry;
+        $_SESSION['login_throttle'][$key] = $entry;
+    } else {
+        $lockedUntil = (int)($entry['locked_until'] ?? 0);
+        if ($lockedUntil > $now) {
+            $remaining = $lockedUntil - $now;
+        }
+        $sessLocked = (int)($_SESSION['login_throttle'][$key]['locked_until'] ?? 0);
+        if ($sessLocked > $now) {
+            $remaining = max($remaining, $sessLocked - $now);
+        }
+    }
+
+    if ($lockedFile) {
+        if ($mode === 'clear' || $mode === 'fail') {
+            rewind($fp);
+            ftruncate($fp, 0);
+            fwrite($fp, json_encode($data, JSON_PRETTY_PRINT));
+            fflush($fp);
+        }
+        @flock($fp, LOCK_UN);
+    }
+    if ($fp) {
+        @fclose($fp);
+    }
+
+    return $remaining;
+}
+
+/**
+ * Formats remaining lockout seconds as a readable countdown string.
+ */
+function formatThrottleCountdown(int $seconds): string {
+    $mins = (int)floor($seconds / 60);
+    $secs = $seconds % 60;
+    return $mins > 0 ? "{$mins}m {$secs}s" : "{$secs}s";
+}
+
 $error = '';
 $rememberedLogin = $_COOKIE['logeq_remember_login'] ?? '';
 $loginInput = $rememberedLogin;
@@ -19,9 +109,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $loginInput = trim($_POST['login'] ?? '');
     $password = $_POST['password'] ?? '';
     $rememberChecked = !empty($_POST['remember_me']);
+    $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    $throttleKey = hash('sha256', $clientIp . '|' . strtolower($loginInput));
+    $lockRemaining = ($loginInput !== '') ? accessLoginThrottle($throttleKey, 'check') : 0;
 
     if (!verifyCsrfToken()) {
         $error = 'Invalid or expired security token. Please try signing in again.';
+    } elseif ($lockRemaining > 0) {
+        $error = 'Too many failed login attempts. Please wait ' . formatThrottleCountdown($lockRemaining) . ' before trying again.';
     } elseif (empty($loginInput) || empty($password)) {
         $error = 'Please enter both your School ID / Email and password.';
     } else {
@@ -33,13 +128,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $user = $stmt->fetch();
 
             if ($user && password_verify($password, $user['password'])) {
+                accessLoginThrottle($throttleKey, 'clear');
                 // Regenerate session ID to prevent fixation attacks
                 session_regenerate_id(true);
 
-                if ($rememberChecked) {
-                    setcookie('logeq_remember_login', $loginInput, time() + (86400 * 30), '/');
+                $isHttps = isHttpsRequest();
+                $rememberExp = $rememberChecked ? (time() + (86400 * 30)) : (time() - 3600);
+                $rememberVal = $rememberChecked ? $loginInput : '';
+                if (PHP_VERSION_ID >= 70300) {
+                    setcookie('logeq_remember_login', $rememberVal, [
+                        'expires'  => $rememberExp,
+                        'path'     => '/',
+                        'secure'   => $isHttps,
+                        'httponly' => true,
+                        'samesite' => 'Lax',
+                    ]);
                 } else {
-                    setcookie('logeq_remember_login', '', time() - 3600, '/');
+                    setcookie('logeq_remember_login', $rememberVal, $rememberExp, '/; samesite=Lax', '', $isHttps, true);
                 }
 
                 $_SESSION['user'] = [
@@ -60,7 +165,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 header('Location: ' . BASE_URL . $user['role'] . '/dashboard.php');
                 exit;
             } else {
-                $error = 'Invalid credentials or your account has been deactivated.';
+                $newLock = accessLoginThrottle($throttleKey, 'fail');
+                if ($newLock > 0) {
+                    $error = 'Too many failed login attempts. Account sign-in temporarily locked for ' . formatThrottleCountdown($newLock) . '.';
+                } else {
+                    $error = 'Invalid credentials or your account has been deactivated.';
+                }
             }
         } else {
             $error = 'Database connection unavailable. Please check XAMPP MySQL service.';

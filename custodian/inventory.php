@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                 }
             } catch (PDOException $e) {
-                $error = 'Database error: ' . $e->getMessage();
+                $error = formatSafeError($e, 'Failed to adjust inventory stock. Please try again.');
             }
         }
     }
@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $success = "Updated condition and status for " . $item['name'] . ".";
                 }
             } catch (PDOException $e) {
-                $error = 'Database error: ' . $e->getMessage();
+                $error = formatSafeError($e, 'Failed to update equipment condition and status. Please try again.');
             }
         }
     }
