@@ -350,9 +350,28 @@ $isEditorial = !empty($useEditorialShell);
     html.sidebar-collapsed body.logeq-editorial .page-skeleton-overlay {
       left: var(--sidebar-collapsed-w);
     }
-    @media (max-width: 1024px) {
+    @media (max-width: 900px) {
       body.logeq-editorial .main-area { margin-left: 0; }
       body.logeq-editorial .page-skeleton-overlay { left: 0; }
+    }
+    @media (max-width: 640px) {
+      body.logeq-editorial .topbar {
+        padding: 0 12px;
+      }
+      body.logeq-editorial .ed-topbar-title {
+        font-size: 14.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      body.logeq-editorial .ed-help-popover {
+        position: fixed !important;
+        top: calc(var(--topbar-h, 54px) + 6px) !important;
+        left: 12px !important;
+        right: 12px !important;
+        width: auto !important;
+        max-width: none !important;
+      }
     }
   </style>
 <?php endif; ?>
@@ -604,9 +623,9 @@ $isEditorial = !empty($useEditorialShell);
           </button>
 
           <!-- Topbar Interactive Notification Popover (No Page Reload) -->
-          <div id="notifDropdownPanel" style="display:none; position:absolute; top:calc(100% + 10px); right:0; width:380px; max-width:calc(100vw - 24px); background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; box-shadow:0 20px 45px -10px rgba(8,12,22,0.25), 0 8px 18px -6px rgba(8,12,22,0.12); z-index:999; overflow:hidden;">
-            <div style="background:linear-gradient(135deg, #080C16 0%, #152B52 100%); padding:14px 16px; border-bottom:2.5px solid #F5B82E; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-              <div style="display:flex; align-items:center; gap:8px;">
+          <div id="notifDropdownPanel" class="notif-dropdown-panel" style="display:none; position:absolute; top:calc(100% + 10px); right:0; width:380px; max-width:calc(100vw - 24px); background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; box-shadow:0 20px 45px -10px rgba(8,12,22,0.25), 0 8px 18px -6px rgba(8,12,22,0.12); z-index:999; overflow:hidden; overscroll-behavior:contain;">
+            <div style="background:linear-gradient(135deg, #080C16 0%, #152B52 100%); padding:14px 16px; border-bottom:2.5px solid #F5B82E; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 <span style="color:#F5B82E; display:flex; align-items:center;"><?= icon('bell', 16) ?></span>
                 <span style="color:#ffffff; font-weight:800; font-size:14px; letter-spacing:0.01em;">Notifications</span>
                 <span id="notifHeaderCount" style="background:rgba(245,184,46,0.2); color:#F5B82E; border:1px solid rgba(245,184,46,0.4); font-size:10.5px; font-weight:800; padding:1px 7px; border-radius:999px; display:<?= $unread > 0 ? 'inline-block' : 'none' ?>;"><?= $unread ?> new</span>
@@ -621,7 +640,7 @@ $isEditorial = !empty($useEditorialShell);
               <button type="button" id="notifTabUnread" onclick="filterDropdownNotifs('unread', event)" style="padding:4px 12px; border-radius:6px; font-size:12px; font-weight:700; background:transparent; color:#64748b; border:none; cursor:pointer;">Unread (<span id="notifTabUnreadNum"><?= $unread ?></span>)</button>
             </div>
 
-            <div id="notifDropdownList" style="max-height:350px; overflow-y:auto; divide-y:1px solid #f1f5f9;">
+            <div id="notifDropdownList" class="notif-dropdown-list" style="max-height:350px; max-height:min(350px, calc(100dvh - 200px)); overflow-y:auto; overscroll-behavior:contain;">
               <?php if (!empty($headerNotifs)): ?>
                 <?php foreach ($headerNotifs as $hn):
                   $isUnread = (int)$hn['is_read'] === 0;

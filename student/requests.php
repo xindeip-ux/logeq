@@ -142,7 +142,7 @@ if ($pdo && !empty($user['id'])) {
         <button type="button" class="chip" data-status="borrowed" onclick="setReqStatusFilter('borrowed', this)">Borrowed</button>
         <button type="button" class="chip" data-status="overdue" onclick="setReqStatusFilter('overdue', this)">Overdue</button>
         <button type="button" class="chip" data-status="returned" onclick="setReqStatusFilter('returned', this)">Returned</button>
-        <button type="button" class="chip" data-status="closed" onclick="setReqStatusFilter('closed', this)">Closed</button>
+        <button type="button" class="chip" data-status="cancelled" onclick="setReqStatusFilter('cancelled', this)">Cancelled</button>
       </div>
       <a href="equipment.php" class="rq-btn-primary"><?= icon('plus', 14) ?> New Request</a>
     </div>
@@ -179,7 +179,7 @@ if ($pdo && !empty($user['id'])) {
             elseif ($stLower === 'borrowed') $catGroup = 'borrowed';
             elseif ($stLower === 'overdue') $catGroup = 'overdue';
             elseif ($stLower === 'returned') $catGroup = 'returned';
-            elseif (in_array($stLower, ['rejected', 'cancelled'], true)) $catGroup = 'closed';
+            elseif (in_array($stLower, ['rejected', 'cancelled'], true)) $catGroup = 'cancelled';
 
             $canCancel = in_array($r['status'], ['Pending', 'Faculty Approval'], true);
             $searchBlob = strtolower($r['request_code'] . ' ' . $r['equipment_name'] . ' ' . $r['equipment_code'] . ' ' . ($r['room_destination'] ?? '') . ' ' . $r['purpose'] . ' ' . $r['status']);

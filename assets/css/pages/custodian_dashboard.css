@@ -1,4 +1,4 @@
-﻿  .ov-shell {
+  .ov-shell {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -379,6 +379,12 @@
   @media (max-width: 1120px) {
     .ov-grid { grid-template-columns: 1fr; }
   }
+  @media (max-width: 768px) {
+    .ov-kbd { display: none; }
+  }
   @media (max-width: 720px) {
     .ov-kpi-row, .ov-bottom-row { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .ov-search-wrap { min-width: 0; max-width: none; flex: 1 1 100%; }
   }

@@ -1503,22 +1503,47 @@ select.form-control { appearance: none; background-image: url("data:image/svg+xm
     grid-template-columns: 1fr !important;
     gap: 16px !important;
   }
+  #eqDetailModal .logeq-modal,
   #eqDetailModal .modal-content {
     flex-direction: column !important;
     max-height: 92vh !important;
+    max-height: calc(100dvh - 24px) !important;
     overflow-y: auto !important;
-    margin: 12px !important;
+    margin: 0 !important;
   }
   #eqDetailModal #modalImageContainer {
     width: 100% !important;
-    height: 200px !important;
-    padding: 20px !important;
+    height: 190px !important;
+    padding: 18px !important;
     border-right: none !important;
     border-bottom: 1px solid #f1f5f9 !important;
+    flex-shrink: 0;
   }
+  #eqDetailModal .logeq-modal > div:last-child,
   #eqDetailModal .modal-content > div:last-child {
     width: 100% !important;
-    padding: 20px !important;
+    padding: 18px !important;
+  }
+  .notif-dropdown-panel {
+    position: fixed !important;
+    top: calc(var(--topbar-h, 58px) + 6px) !important;
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: calc(100dvh - var(--topbar-h, 58px) - 18px) !important;
+    overflow-y: auto !important;
+  }
+  .topbar {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .topbar-left {
+    min-width: 0;
+  }
+  .topbar-right {
+    gap: 8px;
+    flex-shrink: 0;
   }
   .cems-pagination {
     flex-direction: column;
@@ -2143,11 +2168,13 @@ a.dash-kpi-card:hover,
   align-items: center;
   justify-content: center;
   padding: 16px;
+  overscroll-behavior: contain;
 }
 .logeq-modal {
   width: 100%;
   max-width: 520px;
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
   border-top: 3px solid #F5B82E;
@@ -2156,6 +2183,7 @@ a.dash-kpi-card:hover,
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  position: relative;
   animation: logeqModalIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .logeq-modal-sm { max-width: 420px; }
@@ -2212,6 +2240,7 @@ a.dash-kpi-card:hover,
   padding: 20px 22px;
   overflow-y: auto;
   flex: 1;
+  overscroll-behavior: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -2418,6 +2447,86 @@ a.dash-kpi-card:hover,
 .logeq-modal-backdrop .btn-danger:hover {
   background: #B91C1C !important;
   border-color: #B91C1C !important;
+}
+
+/* ========== MOBILE MODAL & OVERLAY ADAPTATION ========== */
+.modal-overlay {
+  padding: 16px;
+  overscroll-behavior: contain;
+}
+.modal-overlay > .card,
+.modal-overlay > .modal-content {
+  max-height: calc(100vh - 32px) !important;
+  max-height: calc(100dvh - 32px) !important;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 640px) {
+  .logeq-modal-backdrop,
+  .modal-overlay {
+    padding: 12px !important;
+  }
+  .logeq-modal,
+  .modal-overlay > .card,
+  .modal-overlay > .modal-content {
+    max-height: calc(100vh - 24px) !important;
+    max-height: calc(100dvh - 24px) !important;
+    border-radius: 12px !important;
+  }
+  .logeq-modal-head {
+    padding: 13px 16px;
+  }
+  .logeq-modal-body {
+    padding: 16px;
+  }
+  .logeq-modal-foot {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+  .modal-overlay > .modal-content {
+    padding: 16px !important;
+  }
+  .modal-overlay .card > div[style*="linear-gradient"],
+  .modal-overlay .card > form > div[style*="linear-gradient"],
+  .modal-overlay .modal-content > div[style*="linear-gradient"] {
+    padding: 13px 16px !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .logeq-modal-backdrop div[style*="grid-template-columns:1fr 1fr"],
+  .logeq-modal-backdrop div[style*="grid-template-columns: 1fr 1fr"],
+  .logeq-modal-backdrop div[style*="grid-template-columns:repeat(2"],
+  .logeq-modal-backdrop div[style*="grid-template-columns: repeat(2"],
+  .modal-overlay div[style*="grid-template-columns:1fr 1fr"],
+  .modal-overlay div[style*="grid-template-columns: 1fr 1fr"],
+  .modal-overlay div[style*="grid-template-columns:repeat(2"],
+  .modal-overlay div[style*="grid-template-columns: repeat(2"] {
+    grid-template-columns: 1fr !important;
+  }
+  .logeq-modal-backdrop div[style*="grid-column:span 2"],
+  .logeq-modal-backdrop div[style*="grid-column: span 2"],
+  .modal-overlay div[style*="grid-column:span 2"],
+  .modal-overlay div[style*="grid-column: span 2"] {
+    grid-column: auto !important;
+  }
+  .modal-overlay form > div[style*="display:flex"],
+  .modal-overlay form div[style*="display:flex; gap:15px"],
+  .logeq-modal-backdrop form div[style*="display:flex; gap:"] {
+    flex-wrap: wrap !important;
+  }
+  .modal-overlay form > div[style*="display:flex"] > .form-group,
+  .modal-overlay form div[style*="display:flex; gap:15px"] > .form-group {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar-left > div > span:nth-child(2),
+  .topbar-left > div > span:nth-child(3) {
+    display: none;
+  }
 }
 
 

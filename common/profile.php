@@ -98,7 +98,7 @@ extract(loadAndHandleUserProfile($pdo, $uid, $sessionUser));
           <div id="view_full_name" class="prof-ed-field-val"><?= e($userRow['name']) ?></div>
         </div>
         <div>
-          <div class="prof-ed-field-lbl">Employee ID</div>
+          <div class="prof-ed-field-lbl">School ID</div>
           <div class="prof-ed-field-val prof-ed-mono"><?= e($userRow['school_id']) ?></div>
         </div>
         <div>

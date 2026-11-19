@@ -64,6 +64,17 @@
   @media (max-width: 900px) {
     .hist-ed-toolbar { flex-wrap: wrap; }
   }
+  @media (max-width: 768px) {
+    .hist-ed-kbd { display: none; }
+  }
+  @media (max-width: 640px) {
+    .hist-ed-search,
+    .hist-ed-select {
+      min-width: 0;
+      width: 100%;
+      flex: 1 1 100%;
+    }
+  }
   .hist-ed-kpi-strip {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

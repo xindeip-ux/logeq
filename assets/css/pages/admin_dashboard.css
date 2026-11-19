@@ -1,4 +1,4 @@
-﻿  .ov-shell {
+  .ov-shell {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -10,10 +10,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    flex-wrap: wrap;
   }
   .ov-search-wrap {
     position: relative;
-    flex: 1;
+    flex: 1 1 240px;
+    min-width: 0;
     max-width: 390px;
   }
   .ov-search-box {
@@ -492,6 +494,12 @@
     .ov-grid { grid-template-columns: 1fr; }
     .ov-queue-list { max-height: none; }
   }
+  @media (max-width: 768px) {
+    .ov-kbd { display: none; }
+  }
   @media (max-width: 720px) {
     .ov-kpi-row, .ov-bottom-row { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .ov-search-wrap { max-width: none; flex: 1 1 100%; }
   }
